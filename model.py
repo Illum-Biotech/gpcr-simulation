@@ -3,35 +3,31 @@ model.py: thermodynamic equilibrium model of a GPCR in four states S0..S3.
 
 The receptor states form a chain of linked equilibria
     S0 <=> S1 <=> S2 <=> S3
-with one equilibrium constant per step, L_i = [S_i] / [S_(i-1)].
-At equilibrium every state's share is fixed by these constants:
-    w_0 = 1,  w_i = L_1 * ... * L_i,   fraction(S_i) = w_i / (w_0 + ... + w_3)
+Each step i (S_(i-1) <=> S_i) has an equilibrium position
+    p_i = [S_i] / ([S_(i-1)] + [S_i])        (0..1)
+and the state shares follow from the chain:
+    w_0 = 1,  w_i = w_(i-1) * p_i / (1 - p_i),   fraction(S_i) = w_i / sum(w)
 
-Without agonist (APO), the constants come from the APO state distribution:
-    L_i(apo) = APO(S_i) / APO(S_(i-1))
+Without agonist (APO) the positions come from the APO distribution.
 
-Agonist (all concentrations in nM; agonist >> receptor, so free = total [A]):
-  * Potency i (K_i, nM) is the agonist dissociation constant governing step i.
-    Fraction of receptor bound for that step: theta_i = [A] / ([A] + K_i)
-  * Efficacy i (E_i) is the position of step i when agonist is bound:
-    in agonist-bound receptor, E_i of the S_(i-1)/S_i pair sits in S_i,
-    so L_i(bound) = E_i / (1 - E_i).
-  * The equilibrium constant at concentration [A] is the binding-weighted mix
-    (the classic two-state / ternary-complex form, applied step by step):
-        L_i([A]) = (L_i(apo) + L_i(bound) * [A]/K_i) / (1 + [A]/K_i)
+Agonist (concentrations in nM; agonist >> receptor, so free = total [A]):
+  * Potency i (K_i, nM) is the observed (macroscopic) equilibrium dissociation
+    constant of the agonist for step i. Occupancy: theta_i = [A] / ([A] + K_i)
+  * Efficacy i (E_i) is the equilibrium position of step i in agonist-bound
+    receptor: E_i of the S_(i-1)/S_i pair sits in S_i.
+  * Free receptor keeps the APO position, bound receptor has position E_i, so
+    at concentration [A] the step sits at the occupancy-weighted mix
+        p_i([A]) = (1 - theta_i) * p_i(APO) + theta_i * E_i
+    The agonist effect therefore follows receptor occupancy: it starts around
+    K_i / 10, is half-developed around K_i and complete around 10 * K_i.
   * An efficacy below the APO position makes that step inverse-agonist-like.
 
-Numerical guards: APO equilibrium constants are kept within 1e-3 .. 1e3
-(an APO state set to 0 % is treated as 1000x disfavoured), and efficacies are
-kept within 0.1 .. 99.9 %, so no constant becomes exactly 0 or infinite.
+Numerical guard: positions are kept within 1e-9 .. 1 - 1e-9 so no state share
+becomes exactly 0 or infinite. A step between two empty APO states counts as
+fully on the lower side.
 
-Note: as in the classic ternary-complex model, K_i is the agonist's affinity
-for the lower state of step i. A high-efficacy agonist therefore produces its
-effect at concentrations well BELOW K_i when the upper state is rare in APO
-(the apparent EC50 shifts left). The chart range adapts to show this.
-
-Signalling activity = sum_i fraction(S_i) * activity(S_i),
-with activity S0 = S1 = 0, S2 = user-set, S3 = 100 %.
+Actual efficacy = sum_i fraction(S_i) * activity(S_i)  (% of theoretical maximum),
+with activity S0 = S1 = 0, S2 = user-set (% of S3), S3 = 100 %.
 """
 
 import numpy as np
@@ -87,6 +83,10 @@ def ec50(x, y):
     y = np.asarray(y)
     if np.ptp(y) < 1e-6:
         return None
+    # a bell-shaped (biphasic) curve has no single EC50
+    span = np.ptp(y)
+    if (y.max() - max(y[0], y[-1]) > 0.05 * span) or (min(y[0], y[-1]) - y.min() > 0.05 * span):
+        return None
     rising = y[-1] >= y[0]
     half = (y.min() + y.max()) / 2
     idx = np.argmax(y >= half) if rising else np.argmax(y <= half)
@@ -98,29 +98,26 @@ def ec50(x, y):
 
 POTENCY_MIN, POTENCY_MAX = 0.01, 10_000.0    # nM
 CONC_MIN, CONC_MAX = 1e-10, 1e8              # widest concentration range considered (nM)
-L_MIN, L_MAX = 1e-3, 1e3
-EFF_MIN, EFF_MAX = 0.001, 0.999
+P_EPS = 1e-9
 
 
 def distribution(conc, apo, eff, pot):
     """
     conc: scalar or array of agonist concentrations (nM)
     apo:  4 fractions (sum 1) for S0..S3 without agonist
-    eff:  3 efficacies (0..1)
-    pot:  3 potencies K_i (nM)
+    eff:  3 efficacies (0..1), position of each step in agonist-bound receptor
+    pot:  3 potencies K_i (nM), observed dissociation constants
     Returns array of shape (len(conc), 4) with equilibrium state fractions.
     """
     c = np.atleast_1d(np.asarray(conc, dtype=float))
     apo = np.asarray(apo, dtype=float)
-    eff = np.clip(np.asarray(eff, dtype=float), EFF_MIN, EFF_MAX)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        L_apo = np.where(apo[:-1] > 0, apo[1:] / np.where(apo[:-1] > 0, apo[:-1], 1), L_MAX)
-    L_apo = np.where((apo[1:] == 0), L_MIN, L_apo)          # empty APO state -> strongly disfavoured
-    L_apo = np.clip(L_apo, L_MIN, L_MAX)
-    L_bound = eff / (1 - eff)
-    r = c[:, None] / np.asarray(pot, dtype=float)[None, :]          # [A]/K_i
-    L = (L_apo[None, :] + L_bound[None, :] * r) / (1 + r)             # shape (n, 3)
-    logw = np.concatenate([np.zeros((c.size, 1)), np.cumsum(np.log(L), axis=1)], axis=1)
+    pair = apo[:-1] + apo[1:]
+    p_apo = np.where(pair > 0, apo[1:] / np.where(pair > 0, pair, 1), 0.0)
+    eff = np.asarray(eff, dtype=float)
+    theta = c[:, None] / (c[:, None] + np.asarray(pot, dtype=float)[None, :])
+    p = (1 - theta) * p_apo[None, :] + theta * eff[None, :]
+    p = np.clip(p, P_EPS, 1 - P_EPS)
+    logw = np.concatenate([np.zeros((c.size, 1)), np.cumsum(np.log(p / (1 - p)), axis=1)], axis=1)
     logw -= logw.max(axis=1, keepdims=True)
     w = np.exp(logw)
     return w / w.sum(axis=1, keepdims=True)

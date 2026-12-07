@@ -123,7 +123,7 @@ with col2:
     if show_enz:
         st.metric("Enzymatic response at this concentration", f"{float(m.enzymatic(act_sel)):.1f} %")
     e_act = m.ec50(x, act)
-    st.metric("EC50, actual efficacy", f"{e_act:.3g} nM" if e_act else "–")
+    st.metric("EC50, actual efficacy", f"{e_act:.3g} nM" if e_act else "– (none or biphasic)")
     if show_enz:
         e_enz = m.ec50(x, enz)
         st.metric("EC50, enzymatic response", f"{e_enz:.3g} nM" if e_enz else "–")
