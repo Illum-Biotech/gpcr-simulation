@@ -96,7 +96,7 @@ def ec50(x, y):
     return float(10 ** (x0 + (half - y0) * (x1 - x0) / (y1 - y0)))
 
 
-POTENCY_MIN, POTENCY_MAX = 0.0001, 10_000.0   # nM
+POTENCY_MIN, POTENCY_MAX = 0.01, 10_000.0    # nM
 CONC_MIN, CONC_MAX = 0.0001, 10_000.0         # concentration range of all charts and the slider (nM)
 P_EPS = 1e-9
 
