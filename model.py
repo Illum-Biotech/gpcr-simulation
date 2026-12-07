@@ -35,31 +35,43 @@ from scipy.optimize import curve_fit
 
 STATES = ["S0", "S1", "S2", "S3"]
 
-# APO box. Sliders are cascading:
+# ---------------------------------------------------------------------------
+# Editable tables in the config/ folder (edit them on GitHub, the app picks
+# up the change on its next deploy):
+#   config/settings.csv : axis ranges, slider ranges, enzymatic saturation
+#   config/gpcrs.csv    : receptor (APO) presets
+#   config/ligands.csv  : ligand (agent) presets
+#
+# APO sliders are cascading:
 #   s0  = S0 as % of all receptors
-#   s1r = S1 as % of the receptors not in S0
-#   s2r = S2 as % of the receptors not in S0 or S1   (S3 takes the rest)
-#   a2  = G-protein activity of S2 as % of S3
-APO_DEFAULTS = {"s0": 95.0, "s1r": 99.0, "s2r": 99.0, "a2": 50.0}
+#   s1r = S1 as % of the receptors not in S0             (max 99 %)
+#   s2r = S2 as % of the receptors not in S0 or S1       (max 99 %)
+#   a2  = G-protein activity of S2 as % of S3            (S3 takes the rest)
+# ---------------------------------------------------------------------------
+from pathlib import Path
+import pandas as pd
 
+CONFIG = Path(__file__).parent / "config"
+REMAINING_MAX = 99.0
+
+_settings = pd.read_csv(CONFIG / "settings.csv").set_index("setting")["value"].astype(float)
+CONC_MIN, CONC_MAX = _settings["conc_min_nM"], _settings["conc_max_nM"]
+POTENCY_MIN, POTENCY_MAX = _settings["potency_min_nM"], _settings["potency_max_nM"]
+ENZYME_SATURATION = _settings["enzyme_saturation_pct"]
+
+_g = pd.read_csv(CONFIG / "gpcrs.csv").set_index("name")
 APO_PRESETS = {
-    "No intrinsic activity":     {"s0": 95.0, "s1r": 99.0, "s2r": 99.0},
-    "Medium intrinsic activity": {"s0": 60.0, "s1r": 50.0, "s2r": 50.0},
-    "High intrinsic activity":   {"s0": 30.0, "s1r": 50.0, "s2r": 50.0},
+    n: {"s0": float(r.iloc[0]), "s1r": min(float(r.iloc[1]), REMAINING_MAX),
+        "s2r": min(float(r.iloc[2]), REMAINING_MAX), "a2": float(r.iloc[3])}
+    for n, r in _g.iterrows()
 }
 
-# Agent box. Efficacies in %, potencies in nM (K1 < K2 < K3).
-AGENT_DEFAULTS = {"e1": 100.0, "e2": 80.0, "e3": 60.0, "p1": 0.1, "p2": 10.0, "p3": 1000.0}
-
+_l = pd.read_csv(CONFIG / "ligands.csv").set_index("name")
 AGENT_PRESETS = {
-    "Full agonist": {},
-    "Partial agonist": {"e1": 80.0, "e2": 40.0, "e3": 20.0},
-    "Stops at S2": {"e3": 0.0},
-    "Low potency": {"p1": 10.0, "p2": 300.0, "p3": 5000.0},
+    n: {"e1": float(r.iloc[0]), "e2": float(r.iloc[1]), "e3": float(r.iloc[2]),
+        "p1": float(r.iloc[3]), "p2": float(r.iloc[4]), "p3": float(r.iloc[5])}
+    for n, r in _l.iterrows()
 }
-
-# Enzymatic read-out (e.g. cAMP) saturates when actual efficacy reaches this % of the theoretical maximum
-ENZYME_SATURATION = 5.0
 
 
 def apo_from_sliders(s0, s1r, s2r):
@@ -72,9 +84,10 @@ def apo_from_sliders(s0, s1r, s2r):
     return np.array([f0, f1, f2, rest - f2])
 
 
-def enzymatic(act_pct, saturation=ENZYME_SATURATION):
+def enzymatic(act_pct, saturation=None):
     """Enzymatic response (% of its own maximum): linear in actual efficacy, capped at 100 %
     once actual efficacy reaches `saturation` % of the theoretical maximum."""
+    saturation = ENZYME_SATURATION if saturation is None else saturation
     return np.minimum(np.asarray(act_pct) / saturation, 1.0) * 100
 
 
@@ -96,8 +109,6 @@ def ec50(x, y):
     return float(10 ** (x0 + (half - y0) * (x1 - x0) / (y1 - y0)))
 
 
-POTENCY_MIN, POTENCY_MAX = 0.01, 10_000.0    # nM
-CONC_MIN, CONC_MAX = 0.0001, 10_000.0         # concentration range of all charts and the slider (nM)
 P_EPS = 1e-9
 
 

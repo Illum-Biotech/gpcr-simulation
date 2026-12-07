@@ -16,18 +16,17 @@ ss = st.session_state
 
 # ---------------------------------------------------------------- state helpers
 def load_apo():
-    v = dict(m.APO_DEFAULTS)
-    v.update(m.APO_PRESETS[ss.apo_preset])
-    v["a2"] = ss.get("a2", v["a2"])                 # the dropdown sets the states only
-    for k, val in v.items():
+    for k, val in m.APO_PRESETS[ss.apo_preset].items():
         ss[k] = float(val)
 
 
 def load_agent():
-    v = dict(m.AGENT_DEFAULTS)
-    v.update(m.AGENT_PRESETS[ss.agent_preset])
-    for k, val in v.items():
-        ss[k] = float(np.log10(val)) if k.startswith("p") else float(val)
+    for k, val in m.AGENT_PRESETS[ss.agent_preset].items():
+        if k.startswith("p"):
+            ss[k] = float(np.clip(np.log10(val), LMIN, LMAX))
+        else:
+            ss[k] = float(np.clip(val, 0, 100))
+    order_potency("p1")                             # enforce potency 1 < 2 < 3
 
 
 def order_potency(key):
@@ -52,11 +51,11 @@ if "apo_preset" not in ss:
 with st.sidebar:
     with st.container(border=True):
         st.subheader("1 · APO status")
-        st.selectbox("APO intrinsic activity", list(m.APO_PRESETS), key="apo_preset", on_change=load_apo)
+        st.selectbox("GPCR", list(m.APO_PRESETS), key="apo_preset", on_change=load_apo)
         st.slider("S0 (% of all receptors)", 0.0, 100.0, step=1.0, key="s0")
-        st.slider("S1 (% of remaining: all − S0)", 0.0, 100.0, step=1.0, key="s1r")
-        st.slider("S2 (% of remaining: all − S0 − S1)", 0.0, 100.0, step=1.0, key="s2r")
-        st.caption("S3 takes the rest.")
+        st.slider("S1 (% of remaining: all − S0)", 0.0, m.REMAINING_MAX, step=1.0, key="s1r")
+        st.slider("S2 (% of remaining: all − S0 − S1)", 0.0, m.REMAINING_MAX, step=1.0, key="s2r")
+        st.caption("S1 and S2 are limited to 99 % of the remaining receptors. S3 takes the rest.")
         st.slider("G-protein activity of S2 (% of S3)", 0.0, 100.0, step=1.0, key="a2")
 
         apo = m.apo_from_sliders(ss.s0, ss.s1r, ss.s2r)
@@ -68,7 +67,7 @@ with st.sidebar:
 
     with st.container(border=True):
         st.subheader("2 · Agent")
-        st.selectbox("Agent preset", list(m.AGENT_PRESETS), key="agent_preset", on_change=load_agent)
+        st.selectbox("Ligand", list(m.AGENT_PRESETS), key="agent_preset", on_change=load_agent)
         for i in (1, 2, 3):
             st.slider(f"Efficacy {i} (S{i-1}⇌S{i}, %)", 0.0, 100.0, step=1.0, key=f"e{i}")
         st.caption("Potency sliders move in powers of ten. Potency 1 < 2 < 3 is enforced.")
@@ -175,6 +174,15 @@ with st.expander("Data table"):
     df["Enzymatic response (%)"] = m.enzymatic(df["Actual efficacy (% of theor. max)"])
     st.dataframe(df, width="stretch", hide_index=True)
     st.download_button("Download CSV", df.to_csv(index=False), "gpcr_simulation.csv", "text/csv")
+
+REPO = "https://github.com/Illum-Biotech/gpcr-simulation/blob/main/config/"
+with st.expander("Settings and presets (editable tables)"):
+    st.markdown("These tables live in the `config/` folder of the GitHub repo. Edit them there "
+                "(pencil icon → change → *Commit changes*); the app updates within a minute or two.")
+    for fname, title in [("settings.csv", "Axes and slider ranges"), ("gpcrs.csv", "GPCRs"),
+                         ("ligands.csv", "Ligands")]:
+        st.markdown(f"**{title}** · [edit `{fname}` on GitHub]({REPO}{fname})")
+        st.dataframe(pd.read_csv(m.CONFIG / fname), hide_index=True, width="stretch")
 
 with st.expander("Model and assumptions"):
     st.markdown(m.__doc__)
