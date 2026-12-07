@@ -97,7 +97,7 @@ def ec50(x, y):
 
 
 POTENCY_MIN, POTENCY_MAX = 0.01, 10_000.0    # nM
-CONC_MIN, CONC_MAX = 1e-10, 1e8              # widest concentration range considered (nM)
+CONC_MIN, CONC_MAX = 0.01, 10_000.0          # concentration range of all charts and the slider (nM)
 P_EPS = 1e-9
 
 
@@ -121,22 +121,6 @@ def distribution(conc, apo, eff, pot):
     logw -= logw.max(axis=1, keepdims=True)
     w = np.exp(logw)
     return w / w.sum(axis=1, keepdims=True)
-
-
-def auto_range(apo, eff, pot, pad=1.5):
-    """Concentration range (log10 nM) where the state distribution actually changes."""
-    x = np.logspace(np.log10(CONC_MIN), np.log10(CONC_MAX), 1000)
-    f = distribution(x, apo, eff, pot)
-    change = np.abs(f - f[0]).sum(axis=1)
-    total = change[-1] if change[-1] > 1e-9 else change.max()
-    lx = np.log10(x)
-    if total < 1e-9:
-        lo, hi = np.log10(pot[0]) - 2, np.log10(pot[-1]) + 2
-    else:
-        lo = lx[np.argmax(change >= 0.005 * total)]
-        hi = lx[np.argmax(change >= 0.995 * total)]
-    lo, hi = min(lo, np.log10(pot[0])) - pad, max(hi, np.log10(pot[-1])) + pad
-    return max(lo, lx[0]), min(hi, lx[-1])
 
 
 def activity(fractions, a2):

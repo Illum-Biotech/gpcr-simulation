@@ -1,7 +1,6 @@
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import streamlit as st
 
 import model as m
@@ -85,7 +84,7 @@ show_enz = True                                # enzymatic read-out is always sh
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
 pot = 10 ** np.array([ss.p1, ss.p2, ss.p3])
 
-lo, hi = m.auto_range(apo, eff, pot)
+lo, hi = np.log10(m.CONC_MIN), np.log10(m.CONC_MAX)   # 0.01 .. 10,000 nM
 x = np.logspace(lo, hi, 400)
 f = m.distribution(x, apo, eff, pot)
 act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretical maximum
@@ -113,7 +112,7 @@ with col1:
                          marker_color=[COLORS[s] for s in m.STATES],
                          hovertemplate="%{x}: %{y:.2f} %<extra>with agonist</extra>"))
     bar.update_layout(barmode="group", bargap=0.3, bargroupgap=0.08, height=320, plot_bgcolor="white",
-                      margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.15),
+                      margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.15, yanchor="top"),
                       yaxis=dict(title="% of receptors", range=[0, 105], gridcolor="#eee"))
     st.plotly_chart(bar, width="stretch")
 with col2:
@@ -131,39 +130,41 @@ with col2:
             st.caption(f"APO intrinsic activity is already ≥ {m.ENZYME_SATURATION:g} %, "
                        "so the enzymatic read-out is saturated even without agonist.")
 
-# Two stacked charts sharing one x-axis
-fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
-                    subplot_titles=("State distribution vs agonist concentration",
-                                    "Concentration–response"),
-                    specs=[[{}], [{"secondary_y": True}]])
+# Two stacked charts with identical x-axes. Fixed margins keep the plot areas aligned.
+MARGIN = dict(l=80, r=80, t=40, b=10)
+XAX = dict(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee",
+           title="Agonist concentration (nM)", dtick=1)
+LEGEND_BELOW = dict(orientation="h", x=0.5, xanchor="center", y=-0.25, yanchor="top")
+vline = dict(x=c_sel, line=dict(color="#666", dash="dot", width=1))
+
+st.markdown("**State distribution vs agonist concentration**")
+fig1 = go.Figure()
 for i, s in enumerate(m.STATES):
-    fig.add_trace(go.Scatter(x=x, y=100 * f[:, i], mode="lines", name=s, legendgroup="states",
-                             line=dict(color=COLORS[s], width=2),
-                             hovertemplate=f"{s}: %{{y:.2f}} %<extra></extra>"), row=1, col=1)
-fig.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Actual efficacy, % of theoretical maximum (left axis)",
-                         line=dict(color=RESP_COLOR, width=2.5),
-                         hovertemplate="actual efficacy: %{y:.2f} %<extra></extra>"),
-              row=2, col=1, secondary_y=False)
-if show_enz:
-    fig.add_trace(go.Scatter(x=x, y=enz, mode="lines",
-                             name=f"Enzymatic response (e.g. cAMP), maxing out at {m.ENZYME_SATURATION:g} % (right axis)",
-                             line=dict(color=RESP_COLOR, width=2.5, dash="dash"),
-                             hovertemplate="enzymatic: %{y:.1f} %<extra></extra>"),
-                  row=2, col=1, secondary_y=True)
-for r in (1, 2):
-    fig.add_vline(x=c_sel, line=dict(color="#666", dash="dot", width=1), row=r, col=1)
-fig.update_xaxes(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee")
-fig.update_xaxes(title="Agonist concentration (nM)", row=2, col=1)
-fig.update_yaxes(title="% of receptors", range=[-2, 102], gridcolor="#eee", row=1, col=1)
-fig.update_yaxes(title="Actual efficacy (% of theor. max)", range=[-2, 102], gridcolor="#eee",
-                 row=2, col=1, secondary_y=False)
-if show_enz:
-    fig.update_yaxes(title="Enzymatic response (%)", range=[-2, 102], showgrid=False,
-                     row=2, col=1, secondary_y=True)
-fig.update_layout(height=820, plot_bgcolor="white", hovermode="x unified",
-                  margin=dict(l=10, r=10, t=40, b=10),
-                  legend=dict(orientation="h", y=-0.1))
-st.plotly_chart(fig, width="stretch")
+    fig1.add_trace(go.Scatter(x=x, y=100 * f[:, i], mode="lines", name=s, line=dict(color=COLORS[s], width=2),
+                              hovertemplate=f"{s}: %{{y:.2f}} %<extra></extra>"))
+fig1.add_vline(**vline)
+fig1.update_layout(height=400, plot_bgcolor="white", hovermode="x unified", margin=MARGIN,
+                   xaxis=XAX, yaxis=dict(title="% of receptors", range=[-2, 102], gridcolor="#eee", automargin=False),
+                   legend=LEGEND_BELOW)
+st.plotly_chart(fig1, width="stretch")
+
+st.markdown("**Concentration–response**")
+fig2 = go.Figure()
+fig2.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Actual efficacy, % of theoretical maximum (left axis)",
+                          line=dict(color=RESP_COLOR, width=2.5),
+                          hovertemplate="actual efficacy: %{y:.2f} %<extra></extra>"))
+fig2.add_trace(go.Scatter(x=x, y=enz, mode="lines", yaxis="y2",
+                          name=f"Enzymatic response (e.g. cAMP), maxing out at {m.ENZYME_SATURATION:g} % (right axis)",
+                          line=dict(color=RESP_COLOR, width=2.5, dash="dash"),
+                          hovertemplate="enzymatic: %{y:.1f} %<extra></extra>"))
+fig2.add_vline(**vline)
+fig2.update_layout(height=420, plot_bgcolor="white", hovermode="x unified", margin=MARGIN, xaxis=XAX,
+                   yaxis=dict(title="Actual efficacy (% of theor. max)", range=[-2, 102], gridcolor="#eee",
+                              automargin=False),
+                   yaxis2=dict(title="Enzymatic response (%)", range=[-2, 102], overlaying="y", side="right",
+                               showgrid=False, automargin=False),
+                   legend=LEGEND_BELOW)
+st.plotly_chart(fig2, width="stretch")
 
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)
