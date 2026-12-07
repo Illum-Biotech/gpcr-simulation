@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 import model as m
@@ -8,64 +9,67 @@ import model as m
 st.set_page_config(page_title="GPCR agonist simulation", layout="wide")
 
 COLORS = {"S0": "#257de0", "S1": "#f47230", "S2": "#00b894", "S3": "#f2a600"}
-ACT_COLOR = "#6a4ce2"
+RESP_COLOR = "#6a4ce2"
 GAP = 0.1                        # minimum spacing between potencies (log10 units)
 LMIN, LMAX = np.log10(m.POTENCY_MIN), np.log10(m.POTENCY_MAX)
+ss = st.session_state
 
 
 # ---------------------------------------------------------------- state helpers
-def load_preset():
-    v = dict(m.DEFAULTS)
-    v.update(m.PRESETS[st.session_state.preset])
+def load_apo():
+    v = dict(m.APO_DEFAULTS)
+    v.update(m.APO_PRESETS[ss.apo_preset])
+    v["a2"] = ss.get("a2", v["a2"])                 # the dropdown sets the states only
     for k, val in v.items():
-        st.session_state[k] = float(np.log10(val)) if k.startswith("p") else float(val)
-    sync_s0()
+        ss[k] = float(val)
 
 
-def sync_s0():
-    st.session_state.s0 = 100.0 - st.session_state.s1 - st.session_state.s2 - st.session_state.s3
-
-
-def clamp_state(key):
-    """Keep S1+S2+S3 <= 100 by limiting the slider that was just moved."""
-    others = sum(st.session_state[k] for k in ("s1", "s2", "s3") if k != key)
-    st.session_state[key] = min(st.session_state[key], 100.0 - others)
-    sync_s0()
+def load_agent():
+    v = dict(m.AGENT_DEFAULTS)
+    v.update(m.AGENT_PRESETS[ss.agent_preset])
+    for k, val in v.items():
+        ss[k] = float(np.log10(val)) if k.startswith("p") else float(val)
 
 
 def order_potency(key):
     """Keep potency 1 < potency 2 < potency 3 by pushing the other sliders."""
     keys = ["p1", "p2", "p3"]
     i = keys.index(key)
-    st.session_state[key] = float(np.clip(st.session_state[key], LMIN + i * GAP, LMAX - (2 - i) * GAP))
+    ss[key] = float(np.clip(ss[key], LMIN + i * GAP, LMAX - (2 - i) * GAP))
     for j in range(i + 1, 3):
-        st.session_state[keys[j]] = max(st.session_state[keys[j]], st.session_state[keys[j - 1]] + GAP)
+        ss[keys[j]] = max(ss[keys[j]], ss[keys[j - 1]] + GAP)
     for j in range(i - 1, -1, -1):
-        st.session_state[keys[j]] = min(st.session_state[keys[j]], st.session_state[keys[j + 1]] - GAP)
+        ss[keys[j]] = min(ss[keys[j]], ss[keys[j + 1]] - GAP)
 
 
-if "preset" not in st.session_state:
-    st.session_state.preset = next(iter(m.PRESETS))
-    load_preset()
-    st.session_state.conc = 1.0
+if "apo_preset" not in ss:
+    ss.apo_preset = next(iter(m.APO_PRESETS))
+    ss.agent_preset = next(iter(m.AGENT_PRESETS))
+    load_apo()
+    load_agent()
+    ss.conc = 1.0
 
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
-    st.selectbox("Preset", list(m.PRESETS), key="preset", on_change=load_preset)
-    st.button("Reset to preset", on_click=load_preset)
-
     with st.container(border=True):
         st.subheader("1 · APO status")
-        st.caption("State distribution without agonist. S0 takes whatever is left, so the total is always 100 %.")
-        st.slider("S0 (%)", 0.0, 100.0, key="s0", disabled=True)
-        for k in ("s1", "s2", "s3"):
-            st.slider(f"{k.upper()} (%)", 0.0, 100.0, step=1.0, key=k, on_change=clamp_state, args=(k,))
-        st.markdown("**State activity**")
-        st.caption("S0 = 0 %, S1 = 0 %, S3 = 100 % (fixed)")
-        st.slider("S2 activity (%)", 0.0, 100.0, step=1.0, key="a2")
+        st.selectbox("APO intrinsic activity", list(m.APO_PRESETS), key="apo_preset", on_change=load_apo)
+        st.slider("S0 (% of all receptors)", 0.0, 100.0, step=1.0, key="s0")
+        st.slider("S1 (% of remaining: all − S0)", 0.0, 100.0, step=1.0, key="s1r")
+        st.slider("S2 (% of remaining: all − S0 − S1)", 0.0, 100.0, step=1.0, key="s2r")
+        st.caption("S3 takes the rest.")
+        st.slider("G-protein activity of S2 (% of S3)", 0.0, 100.0, step=1.0, key="a2")
+
+        apo = m.apo_from_sliders(ss.s0, ss.s1r, ss.s2r)
+        a2 = ss.a2 / 100.0
+        apo_act = 100 * m.activity(apo, a2)
+        st.markdown("**Computed APO state (% of total)**")
+        st.dataframe(pd.DataFrame([np.round(100 * apo, 2)], columns=m.STATES), hide_index=True, width="stretch")
+        st.metric("APO intrinsic activity", f"{apo_act:.2f} %", help="% of theoretical maximum (all receptors in S3)")
 
     with st.container(border=True):
         st.subheader("2 · Agent")
+        st.selectbox("Agent preset", list(m.AGENT_PRESETS), key="agent_preset", on_change=load_agent)
         for i in (1, 2, 3):
             st.slider(f"Efficacy {i} (S{i-1}⇌S{i}, %)", 0.0, 100.0, step=1.0, key=f"e{i}")
         st.caption("Potency sliders move in powers of ten. Potency 1 < 2 < 3 is enforced.")
@@ -73,95 +77,101 @@ with st.sidebar:
             k = f"p{i}"
             st.slider(f"Potency {i} (K{i}, log10 nM)", LMIN, LMAX, step=0.05, key=k, format="%.2f",
                       on_change=order_potency, args=(k,))
-            st.caption(f"= {10 ** st.session_state[k]:.4g} nM")
+            st.caption(f"= {10 ** ss[k]:.4g} nM")
 
-    with st.container(border=True):
-        st.subheader("Measurement")
-        noise = st.slider("Noise on activity points (% SD)", 0.0, 10.0, 0.0, 0.5)
-        seed = st.number_input("Random seed", 0, value=0, step=1)
+show_enz = True                                # enzymatic read-out is always shown
 
 # ---------------------------------------------------------------- compute
-ss = st.session_state
-apo = np.array([ss.s0, ss.s1, ss.s2, ss.s3]) / 100.0
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
 pot = 10 ** np.array([ss.p1, ss.p2, ss.p3])
-a2 = ss.a2 / 100.0
 
 lo, hi = m.auto_range(apo, eff, pot)
-x_line = np.logspace(lo, hi, 400)
-f_line = m.distribution(x_line, apo, eff, pot)
-x_pts = np.logspace(lo, hi, 21)          # simulated dilution series across the range
-act_pts = 100 * m.activity(m.distribution(x_pts, apo, eff, pot), a2)
-act_pts = act_pts + np.random.default_rng(int(seed)).normal(0, noise, x_pts.size)
-fit = m.fit_hill(x_pts, act_pts)
+x = np.logspace(lo, hi, 400)
+f = m.distribution(x, apo, eff, pot)
+act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretical maximum
+enz = m.enzymatic(act)                         # enzymatic response, % of its own maximum
+
+c_sel = 10 ** ss.conc
+f_sel = m.distribution(c_sel, apo, eff, pot)[0]
+act_sel = 100 * m.activity(f_sel, a2)
 
 # ---------------------------------------------------------------- layout
 st.title("GPCR agonist simulation")
-st.caption("Thermodynamic equilibrium model: how an agonist redistributes the receptor over states S0–S3. Agonist is in large excess over receptor.")
-
-LOGX = dict(type="log", range=[lo, hi], title="Agonist concentration (nM)", exponentformat="power", showgrid=True, gridcolor="#eee")
-BASE = dict(margin=dict(l=10, r=10, t=40, b=10), plot_bgcolor="white", hovermode="x unified",
-            legend=dict(orientation="h", y=1.12))
+st.caption("Thermodynamic equilibrium model: how an agonist redistributes the receptor over states S0–S3. "
+           "Agonist is in large excess over receptor. Concentrations in nM.")
 
 st.slider("Agonist concentration (log10 nM)", float(np.log10(m.CONC_MIN)), float(np.log10(m.CONC_MAX)),
           step=0.05, key="conc", format="%.2f")
-c_sel = 10 ** ss.conc
-f_sel = m.distribution(c_sel, apo, eff, pot)[0]
 
-col1, col2 = st.columns([1, 2])
+col1, col2 = st.columns([2, 1])
 with col1:
     st.markdown(f"**State distribution at [A] = {c_sel:.3g} nM**")
     bar = go.Figure()
     bar.add_trace(go.Bar(x=m.STATES, y=100 * apo, name="APO (no agonist)", marker_color="#c4c4c4",
-                         hovertemplate="%{x}: %{y:.1f} %<extra>APO</extra>"))
+                         hovertemplate="%{x}: %{y:.2f} %<extra>APO</extra>"))
     bar.add_trace(go.Bar(x=m.STATES, y=100 * f_sel, name="With agonist (state colours)",
                          marker_color=[COLORS[s] for s in m.STATES],
-                         hovertemplate="%{x}: %{y:.1f} %<extra>with agonist</extra>"))
-    bar.update_layout(**{**BASE, "hovermode": "closest"}, barmode="group", bargap=0.3, bargroupgap=0.08,
-                      height=380, yaxis=dict(title="% of receptors", range=[0, 105], gridcolor="#eee"))
+                         hovertemplate="%{x}: %{y:.2f} %<extra>with agonist</extra>"))
+    bar.update_layout(barmode="group", bargap=0.3, bargroupgap=0.08, height=320, plot_bgcolor="white",
+                      margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.15),
+                      yaxis=dict(title="% of receptors", range=[0, 105], gridcolor="#eee"))
     st.plotly_chart(bar, width="stretch")
-    st.metric("Signalling activity", f"{100 * m.activity(f_sel, a2):.1f} %",
-              delta=f"{100 * (m.activity(f_sel, a2) - m.activity(apo, a2)):+.1f} % vs APO")
-
 with col2:
-    st.markdown("**State distribution vs agonist concentration**")
-    fig = go.Figure()
-    for i, s in enumerate(m.STATES):
-        fig.add_trace(go.Scatter(x=x_line, y=100 * f_line[:, i], mode="lines", name=s,
-                                 line=dict(color=COLORS[s], width=2),
-                                 hovertemplate=f"{s}: %{{y:.1f}} %<extra></extra>"))
-    fig.add_vline(x=c_sel, line=dict(color="#666", dash="dot", width=1))
-    fig.update_layout(**BASE, height=430, xaxis=LOGX, yaxis=dict(title="% of receptors", range=[-2, 102], gridcolor="#eee"))
-    st.plotly_chart(fig, width="stretch")
+    st.metric("Actual efficacy at this concentration", f"{act_sel:.2f} %",
+              delta=f"{act_sel - apo_act:+.2f} % vs APO")
+    st.caption("% of theoretical maximum (all receptors in S3)")
+    if show_enz:
+        st.metric("Enzymatic response at this concentration", f"{float(m.enzymatic(act_sel)):.1f} %")
+    e_act = m.ec50(x, act)
+    st.metric("EC50, actual efficacy", f"{e_act:.3g} nM" if e_act else "–")
+    if show_enz:
+        e_enz = m.ec50(x, enz)
+        st.metric("EC50, enzymatic response", f"{e_enz:.3g} nM" if e_enz else "–")
+        if apo_act >= m.ENZYME_SATURATION:
+            st.caption(f"APO intrinsic activity is already ≥ {m.ENZYME_SATURATION:g} %, "
+                       "so the enzymatic read-out is saturated even without agonist.")
 
-st.markdown("**Concentration–response: signalling activity**")
-fig2 = go.Figure()
-fig2.add_trace(go.Scatter(x=x_pts, y=act_pts, mode="markers", name="Simulated measurement",
-                          marker=dict(size=9, color=ACT_COLOR, line=dict(color="white", width=2)),
-                          hovertemplate="[A]=%{x:.3g} nM: %{y:.1f} %<extra></extra>"))
-if fit is not None:
-    fig2.add_trace(go.Scatter(x=x_line, y=m.hill(x_line, *fit), mode="lines", name="Hill fit",
-                              line=dict(color="#191919", width=2),
-                              hovertemplate="fit: %{y:.1f} %<extra></extra>"))
-fig2.add_vline(x=c_sel, line=dict(color="#666", dash="dot", width=1))
-fig2.update_layout(**BASE, height=400, xaxis=LOGX, yaxis=dict(title="Activity (%)", gridcolor="#eee"))
-st.plotly_chart(fig2, width="stretch")
-if fit is not None:
-    b, t, ec50, n = fit
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Fitted EC50", f"{ec50:.3g} nM")
-    c2.metric("Emax (top)", f"{t:.1f} %")
-    c3.metric("Basal (bottom)", f"{b:.1f} %")
-    c4.metric("Hill slope", f"{n:.2f}")
-    st.caption("The fit is a single Hill curve. When the steps happen at very different concentrations "
-               "the true curve has several phases, so the fit is only an approximation (Hill slope < 1).")
-else:
-    st.info("Activity does not change with agonist for these settings, so there is nothing to fit.")
+# Two stacked charts sharing one x-axis
+fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
+                    subplot_titles=("State distribution vs agonist concentration",
+                                    "Concentration–response"),
+                    specs=[[{}], [{"secondary_y": True}]])
+for i, s in enumerate(m.STATES):
+    fig.add_trace(go.Scatter(x=x, y=100 * f[:, i], mode="lines", name=s, legendgroup="states",
+                             line=dict(color=COLORS[s], width=2),
+                             hovertemplate=f"{s}: %{{y:.2f}} %<extra></extra>"), row=1, col=1)
+fig.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Actual efficacy, % of theoretical maximum (left axis)",
+                         line=dict(color=RESP_COLOR, width=2.5),
+                         hovertemplate="actual efficacy: %{y:.2f} %<extra></extra>"),
+              row=2, col=1, secondary_y=False)
+if show_enz:
+    fig.add_trace(go.Scatter(x=x, y=enz, mode="lines",
+                             name=f"Enzymatic response (e.g. cAMP), maxing out at {m.ENZYME_SATURATION:g} % (right axis)",
+                             line=dict(color=RESP_COLOR, width=2.5, dash="dash"),
+                             hovertemplate="enzymatic: %{y:.1f} %<extra></extra>"),
+                  row=2, col=1, secondary_y=True)
+for r in (1, 2):
+    fig.add_vline(x=c_sel, line=dict(color="#666", dash="dot", width=1), row=r, col=1)
+fig.update_xaxes(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee")
+fig.update_xaxes(title="Agonist concentration (nM)", row=2, col=1)
+fig.update_yaxes(title="% of receptors", range=[-2, 102], gridcolor="#eee", row=1, col=1)
+fig.update_yaxes(title="Actual efficacy (% of theor. max)", range=[-2, 102], gridcolor="#eee",
+                 row=2, col=1, secondary_y=False)
+if show_enz:
+    fig.update_yaxes(title="Enzymatic response (%)", range=[-2, 102], showgrid=False,
+                     row=2, col=1, secondary_y=True)
+fig.update_layout(height=820, plot_bgcolor="white", hovermode="x unified",
+                  margin=dict(l=10, r=10, t=40, b=10),
+                  legend=dict(orientation="h", y=-0.1))
+st.plotly_chart(fig, width="stretch")
 
 with st.expander("Data table"):
-    df = pd.DataFrame(100 * m.distribution(x_pts, apo, eff, pot), columns=[f"{s} (%)" for s in m.STATES])
-    df.insert(0, "Agonist concentration (nM)", x_pts)
-    df["Activity (%)"] = act_pts
+    xs = np.logspace(lo, hi, 41)
+    fs = m.distribution(xs, apo, eff, pot)
+    df = pd.DataFrame(100 * fs, columns=[f"{s} (%)" for s in m.STATES])
+    df.insert(0, "Agonist concentration (nM)", xs)
+    df["Actual efficacy (% of theor. max)"] = 100 * m.activity(fs, a2)
+    df["Enzymatic response (%)"] = m.enzymatic(df["Actual efficacy (% of theor. max)"])
     st.dataframe(df, width="stretch", hide_index=True)
     st.download_button("Download CSV", df.to_csv(index=False), "gpcr_simulation.csv", "text/csv")
 

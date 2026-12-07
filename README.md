@@ -1,0 +1,45 @@
+# GPCR agonist simulation (Streamlit)
+
+Simulates how an agonist redistributes a GPCR over states S0–S3.
+Box 1 sets the APO state distribution and S2 activity, box 2 the agonist's
+efficacies and potencies. Charts (log concentration axis) update live,
+including a Hill fit through the simulated concentration–response points.
+The model is a thermodynamic equilibrium (linked-equilibria / ternary-complex) model;
+all concentrations are in nM. See the docstring at the top of `model.py`.
+
+## Files
+- `app.py`: the web page (sidebar, chart, data table). Usually no need to edit.
+- `model.py`: **the simulation**: equations, assumptions, defaults and `PRESETS`.
+- `requirements.txt`: Python packages Streamlit Cloud installs.
+- `.streamlit/config.toml`: colours (optional).
+
+## Run on your computer (optional)
+    pip install -r requirements.txt
+    streamlit run app.py
+
+## Put it online (Streamlit Community Cloud)
+
+### 1. Put the files on GitHub
+1. Go to https://github.com/new
+2. Repository name: e.g. `gpcr-simulation`. Choose **Public** (simplest; private also works but needs one extra permission step).
+3. Click **Create repository**.
+4. On the next page click **uploading an existing file**.
+5. Drag in `app.py`, `model.py`, `requirements.txt`, `README.md`.
+   (The `.streamlit` folder is optional; hidden folders are hard to drag on a Mac, so skip it if needed.)
+6. Click **Commit changes**.
+
+### 2. Deploy on Streamlit
+1. Go to https://share.streamlit.io and sign in (use "Continue with GitHub" if you can).
+2. If asked, allow Streamlit to access your GitHub repositories.
+3. Click **Create app** → **Deploy a public app from GitHub** (or "Yup, I have an app").
+4. Repository: `<your-username>/simulation-app`, Branch: `main`, Main file path: `app.py`.
+5. Optional: pick a nicer App URL, e.g. `my-simulation.streamlit.app`.
+6. Click **Deploy**. The first build takes 1–3 minutes.
+
+### 3. Updating later
+Edit a file on GitHub (pencil icon) and commit. The app redeploys automatically within a minute.
+
+## Notes
+- Free apps go to sleep after some days without visitors; the first visitor then clicks "wake up" and waits ~30 s.
+- Streamlit Community Cloud does not support adding Google Analytics / Google Ads tags cleanly.
+  If tracking matters, the same app can be rebuilt as a static HTML + Plotly page that you host yourself.

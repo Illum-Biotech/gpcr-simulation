@@ -39,22 +39,62 @@ from scipy.optimize import curve_fit
 
 STATES = ["S0", "S1", "S2", "S3"]
 
-# Defaults for every control. States/efficacies/activity in %, potencies in nM.
-DEFAULTS = {
-    "s1": 20.0, "s2": 8.0, "s3": 2.0,         # S0 = 100 - S1 - S2 - S3
-    "a2": 50.0,                               # activity of S2
-    "e1": 100.0, "e2": 80.0, "e3": 60.0,      # efficacies
-    "p1": 0.1, "p2": 10.0, "p3": 1000.0,      # potencies in nM (K1 < K2 < K3)
+# APO box. Sliders are cascading:
+#   s0  = S0 as % of all receptors
+#   s1r = S1 as % of the receptors not in S0
+#   s2r = S2 as % of the receptors not in S0 or S1   (S3 takes the rest)
+#   a2  = G-protein activity of S2 as % of S3
+APO_DEFAULTS = {"s0": 95.0, "s1r": 99.0, "s2r": 99.0, "a2": 50.0}
+
+APO_PRESETS = {
+    "No intrinsic activity":     {"s0": 95.0, "s1r": 99.0, "s2r": 99.0},
+    "Medium intrinsic activity": {"s0": 60.0, "s1r": 50.0, "s2r": 50.0},
+    "High intrinsic activity":   {"s0": 30.0, "s1r": 50.0, "s2r": 50.0},
 }
 
-# Presets: values left out keep the default. (Placeholders until real sets are supplied.)
-PRESETS = {
+# Agent box. Efficacies in %, potencies in nM (K1 < K2 < K3).
+AGENT_DEFAULTS = {"e1": 100.0, "e2": 80.0, "e3": 60.0, "p1": 0.1, "p2": 10.0, "p3": 1000.0}
+
+AGENT_PRESETS = {
     "Full agonist": {},
     "Partial agonist": {"e1": 80.0, "e2": 40.0, "e3": 20.0},
-    "Stops at S2": {"e3": 0.0, "a2": 40.0},
-    "Constitutively active receptor": {"s1": 20.0, "s2": 10.0, "s3": 5.0},
+    "Stops at S2": {"e3": 0.0},
     "Low potency": {"p1": 10.0, "p2": 300.0, "p3": 5000.0},
 }
+
+# Enzymatic read-out (e.g. cAMP) saturates when actual efficacy reaches this % of the theoretical maximum
+ENZYME_SATURATION = 5.0
+
+
+def apo_from_sliders(s0, s1r, s2r):
+    """Cascading slider values (%) -> APO fractions of S0..S3 (sum 1)."""
+    f0 = s0 / 100
+    rest = 1 - f0
+    f1 = rest * s1r / 100
+    rest -= f1
+    f2 = rest * s2r / 100
+    return np.array([f0, f1, f2, rest - f2])
+
+
+def enzymatic(act_pct, saturation=ENZYME_SATURATION):
+    """Enzymatic response (% of its own maximum): linear in actual efficacy, capped at 100 %
+    once actual efficacy reaches `saturation` % of the theoretical maximum."""
+    return np.minimum(np.asarray(act_pct) / saturation, 1.0) * 100
+
+
+def ec50(x, y):
+    """Concentration where y is halfway between its lowest and highest value (log interpolation)."""
+    y = np.asarray(y)
+    if np.ptp(y) < 1e-6:
+        return None
+    rising = y[-1] >= y[0]
+    half = (y.min() + y.max()) / 2
+    idx = np.argmax(y >= half) if rising else np.argmax(y <= half)
+    if idx == 0:
+        return float(x[0])
+    x0, x1, y0, y1 = np.log10(x[idx - 1]), np.log10(x[idx]), y[idx - 1], y[idx]
+    return float(10 ** (x0 + (half - y0) * (x1 - x0) / (y1 - y0)))
+
 
 POTENCY_MIN, POTENCY_MAX = 0.01, 10_000.0    # nM
 CONC_MIN, CONC_MAX = 1e-10, 1e8              # widest concentration range considered (nM)
@@ -86,7 +126,7 @@ def distribution(conc, apo, eff, pot):
     return w / w.sum(axis=1, keepdims=True)
 
 
-def auto_range(apo, eff, pot, pad=1.0):
+def auto_range(apo, eff, pot, pad=1.5):
     """Concentration range (log10 nM) where the state distribution actually changes."""
     x = np.logspace(np.log10(CONC_MIN), np.log10(CONC_MAX), 1000)
     f = distribution(x, apo, eff, pot)
