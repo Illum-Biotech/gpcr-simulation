@@ -1,6 +1,6 @@
 setting,value,description
 conc_min_nM,0.0001,Lowest agonist concentration on the graphs and the concentration slider (nM)
-conc_max_nM,10000,Highest agonist concentration on the graphs and the concentration slider (nM)
+conc_max_nM,100000,Highest agonist concentration on the graphs and the concentration slider (nM)
 potency_min_nM,0.01,Lowest value of the potency sliders (nM)
 potency_max_nM,10000,Highest value of the potency sliders (nM)
 enzyme_saturation_pct,5,Actual efficacy (% of theoretical maximum) at which the enzymatic response reaches 100 %
