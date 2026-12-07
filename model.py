@@ -54,24 +54,39 @@ import pandas as pd
 CONFIG = Path(__file__).parent / "config"
 REMAINING_MAX = 99.0
 
-_settings = pd.read_csv(CONFIG / "settings.csv").set_index("setting")["value"].astype(float)
-CONC_MIN, CONC_MAX = _settings["conc_min_nM"], _settings["conc_max_nM"]
-POTENCY_MIN, POTENCY_MAX = _settings["potency_min_nM"], _settings["potency_max_nM"]
-ENZYME_SATURATION = _settings["enzyme_saturation_pct"]
+CONC_MIN = CONC_MAX = POTENCY_MIN = POTENCY_MAX = ENZYME_SATURATION = None
+APO_PRESETS, AGENT_PRESETS = {}, {}
 
-_g = pd.read_csv(CONFIG / "gpcrs.csv").set_index("name")
-APO_PRESETS = {
-    n: {"s0": float(r.iloc[0]), "s1r": min(float(r.iloc[1]), REMAINING_MAX),
-        "s2r": min(float(r.iloc[2]), REMAINING_MAX), "a2": float(r.iloc[3])}
-    for n, r in _g.iterrows()
-}
 
-_l = pd.read_csv(CONFIG / "ligands.csv").set_index("name")
-AGENT_PRESETS = {
-    n: {"e1": float(r.iloc[0]), "e2": float(r.iloc[1]), "e3": float(r.iloc[2]),
-        "p1": float(r.iloc[3]), "p2": float(r.iloc[4]), "p3": float(r.iloc[5])}
-    for n, r in _l.iterrows()
-}
+def load_config():
+    """(Re)read the three tables in config/. Called on every app run, so edits on
+    GitHub take effect without restarting the app. Returns a fingerprint of the
+    file contents so the app can tell when they changed."""
+    global CONC_MIN, CONC_MAX, POTENCY_MIN, POTENCY_MAX, ENZYME_SATURATION, APO_PRESETS, AGENT_PRESETS
+    files = ["settings.csv", "gpcrs.csv", "ligands.csv"]
+    fingerprint = tuple((CONFIG / f).read_text(encoding="utf-8") for f in files)
+
+    st_ = pd.read_csv(CONFIG / "settings.csv").set_index("setting")["value"].astype(float)
+    CONC_MIN, CONC_MAX = st_["conc_min_nM"], st_["conc_max_nM"]
+    POTENCY_MIN, POTENCY_MAX = st_["potency_min_nM"], st_["potency_max_nM"]
+    ENZYME_SATURATION = st_["enzyme_saturation_pct"]
+
+    g = pd.read_csv(CONFIG / "gpcrs.csv").set_index("name")
+    APO_PRESETS = {
+        str(n).strip(): {"s0": float(r.iloc[0]), "s1r": min(float(r.iloc[1]), REMAINING_MAX),
+                         "s2r": min(float(r.iloc[2]), REMAINING_MAX), "a2": float(r.iloc[3])}
+        for n, r in g.iterrows()
+    }
+    lig = pd.read_csv(CONFIG / "ligands.csv").set_index("name")
+    AGENT_PRESETS = {
+        str(n).strip(): {"e1": float(r.iloc[0]), "e2": float(r.iloc[1]), "e3": float(r.iloc[2]),
+                         "p1": float(r.iloc[3]), "p2": float(r.iloc[4]), "p3": float(r.iloc[5])}
+        for n, r in lig.iterrows()
+    }
+    return hash(fingerprint)
+
+
+load_config()
 
 
 def apo_from_sliders(s0, s1r, s2r):

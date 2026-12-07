@@ -10,8 +10,9 @@ st.set_page_config(page_title="GPCR agonist simulation", layout="wide")
 COLORS = {"S0": "#257de0", "S1": "#f47230", "S2": "#00b894", "S3": "#f2a600"}
 RESP_COLOR = "#6a4ce2"
 GAP = 0.1                        # minimum spacing between potencies (log10 units)
-LMIN, LMAX = np.log10(m.POTENCY_MIN), np.log10(m.POTENCY_MAX)
 ss = st.session_state
+CONFIG_SIG = m.load_config()                    # re-read config/*.csv on every run
+LMIN, LMAX = np.log10(m.POTENCY_MIN), np.log10(m.POTENCY_MAX)
 
 
 # ---------------------------------------------------------------- state helpers
@@ -40,12 +41,17 @@ def order_potency(key):
         ss[keys[j]] = min(ss[keys[j]], ss[keys[j + 1]] - GAP)
 
 
-if "apo_preset" not in ss:
-    ss.apo_preset = next(iter(m.APO_PRESETS))
-    ss.agent_preset = next(iter(m.AGENT_PRESETS))
+# First visit, or the config tables changed: (re)load the selected presets
+if ss.get("config_sig") != CONFIG_SIG:
+    ss.config_sig = CONFIG_SIG
+    if ss.get("apo_preset") not in m.APO_PRESETS:
+        ss.apo_preset = next(iter(m.APO_PRESETS))
+    if ss.get("agent_preset") not in m.AGENT_PRESETS:
+        ss.agent_preset = next(iter(m.AGENT_PRESETS))
     load_apo()
     load_agent()
-    ss.conc = 1.0
+    c_lo, c_hi = np.log10(m.CONC_MIN), np.log10(m.CONC_MAX)
+    ss.conc = float(np.clip(ss.get("conc", 1.0), c_lo, c_hi))
 
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
