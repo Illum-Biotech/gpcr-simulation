@@ -84,7 +84,7 @@ show_enz = True                                # enzymatic read-out is always sh
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
 pot = 10 ** np.array([ss.p1, ss.p2, ss.p3])
 
-lo, hi = np.log10(m.CONC_MIN), np.log10(m.CONC_MAX)   # 0.01 .. 10,000 nM
+lo, hi = np.log10(m.CONC_MIN), np.log10(m.CONC_MAX)   # 0.0001 .. 10,000 nM
 x = np.logspace(lo, hi, 400)
 f = m.distribution(x, apo, eff, pot)
 act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretical maximum
