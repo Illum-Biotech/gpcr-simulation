@@ -19,28 +19,52 @@ P_GRID = [round(v * P_STEP, 2) for v in range(int(np.ceil(LMIN / P_STEP - 1e-9))
 LMIN, LMAX = P_GRID[0], P_GRID[-1]
 
 
+C_GRID = [round(v * P_STEP, 2) for v in range(int(np.ceil(np.log10(m.CONC_MIN) / P_STEP - 1e-9)),
+                                              int(np.floor(np.log10(m.CONC_MAX) / P_STEP + 1e-9)) + 1)]
+
+
+def snap_c(v):
+    return min(C_GRID, key=lambda g: abs(g - v))
+
+
 def snap(v):
     return min(P_GRID, key=lambda g: abs(g - v))
 
 st.markdown("""
 <style>
+/* ---------- general ---------- */
+.block-container { padding-top: 2.2rem; padding-bottom: 2rem; max-width: 1500px; }
+h1.app-title { font-size: 2.1rem; font-weight: 700; margin: 0 0 0.1rem; padding: 0; color: #191919; }
+.app-sub { color: #666; font-size: 0.95rem; margin-bottom: 1.2rem; }
+.sec-title { font-size: 1.15rem; font-weight: 650; color: #191919; margin: 0 0 0.2rem; }
+.sec-sub { font-size: 0.85rem; color: #777; margin-bottom: 0.2rem; }
+.card { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem;
+    border: 1px solid #e3e3e3; border-radius: 0.6rem; padding: 0.7rem 1rem; margin-bottom: 0.6rem;
+    background: #fff; }
+.card .k { font-size: 0.95rem; color: #444; line-height: 1.25; }
+.card .k small { display: block; color: #888; font-size: 0.78rem; }
+.card .v { font-size: 1.7rem; font-weight: 650; color: #191919; white-space: nowrap; }
+.card .v small { font-size: 0.85rem; font-weight: 500; color: #0a8a2a; margin-left: 0.3rem; }
+.hint { font-size: 0.8rem; color: #888; margin-top: -0.2rem; }
+
+/* ---------- sidebar ---------- */
 section[data-testid="stSidebar"] { width: 25vw !important; min-width: 25vw !important; }
 section[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: 0; }
 section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] { height: 1.2rem; padding: 0.2rem 1rem; }
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] { padding-top: 0; padding-bottom: 0.5rem; }
-section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.3rem; }
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.25rem; }
 section[data-testid="stSidebar"] [data-testid="stSliderTickBar"] { display: none; }
 section[data-testid="stSidebar"] .stSlider { padding-top: 0.6rem; }
-section[data-testid="stSidebar"] .lbl { font-size: 0.85rem; line-height: 1.1; }
-section[data-testid="stSidebar"] .lbl .sub { font-size: 0.72rem; color: #666; }
-section[data-testid="stSidebar"] .note { font-size: 0.75rem; color: #555; line-height: 1.25; margin: 0.1rem 0 0.2rem; }
-section[data-testid="stSidebar"] .box-title { font-weight: 700; font-size: 1rem; margin: 0.8rem 0 0.4rem;
-    border-bottom: 1px solid #ddd; padding-bottom: 0.15rem; }
+section[data-testid="stSidebar"] .lbl { font-size: 1.275rem; line-height: 1.1; color: #191919; }
+section[data-testid="stSidebar"] .lbl .sub { font-size: 1.0rem; color: #777; }
+section[data-testid="stSidebar"] .note { font-size: 0.85rem; color: #555; line-height: 1.3; margin: 0.35rem 0 0.35rem; }
+section[data-testid="stSidebar"] .box-title { font-weight: 700; font-size: 1.15rem; margin: 0.8rem 0 0.8rem;
+    border-bottom: 2px solid #257de0; padding-bottom: 0.15rem; color: #191919; }
 section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { margin-bottom: 0; }
 section[data-testid="stSidebar"] .apo-box { display: flex; justify-content: space-between; align-items: center;
     border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.4rem 0.8rem; margin: 0.9rem 0 1.4rem; background: #fff;
-    font-size: 0.9rem; }
-section[data-testid="stSidebar"] .apo-val { font-size: 1.6rem; font-weight: 600; }
+    font-size: 1rem; }
+section[data-testid="stSidebar"] .apo-val { font-size: 1.6rem; font-weight: 650; }
 </style>""", unsafe_allow_html=True)
 
 
@@ -79,8 +103,7 @@ if ss.get("config_sig") != CONFIG_SIG:
         ss.agent_preset = next(iter(m.AGENT_PRESETS))
     load_apo()
     load_agent()
-    c_lo, c_hi = np.log10(m.CONC_MIN), np.log10(m.CONC_MAX)
-    ss.conc = float(np.clip(ss.get("conc", 1.0), c_lo, c_hi))
+    ss.conc = snap_c(ss.get("conc", 1.0))
 
 # ---------------------------------------------------------------- sidebar
 def row(label, sub=None, ratio=(2, 3)):
@@ -147,60 +170,78 @@ f_sel = m.distribution(c_sel, apo, eff, pot)[0]
 act_sel = 100 * m.activity(f_sel, a2)
 
 # ---------------------------------------------------------------- layout
-st.title("GPCR agonist simulation")
-st.caption("Thermodynamic equilibrium model: how an agonist redistributes the receptor over states S0–S3. "
-           "Agonist is in large excess over receptor. Concentrations in nM.")
+FONT = dict(family="Source Sans Pro, sans-serif", size=14, color="#333")
 
-st.slider("Agonist concentration (log10 nM)", float(np.log10(m.CONC_MIN)), float(np.log10(m.CONC_MAX)),
-          step=0.05, key="conc", format="%.2f")
 
-col1, col2 = st.columns([2, 1])
-with col1:
-    st.markdown(f"**State distribution at [A] = {c_sel:.3g} nM**")
-    bar = go.Figure()
-    bar.add_trace(go.Bar(x=m.STATES, y=100 * apo, name="APO (no agonist)", marker_color="#c4c4c4",
-                         hovertemplate="%{x}: %{y:.2f} %<extra>APO</extra>"))
-    bar.add_trace(go.Bar(x=m.STATES, y=100 * f_sel, name="With agonist (state colours)",
-                         marker_color=[COLORS[s] for s in m.STATES],
-                         hovertemplate="%{x}: %{y:.2f} %<extra>with agonist</extra>"))
-    bar.update_layout(barmode="group", bargap=0.3, bargroupgap=0.08, height=320, plot_bgcolor="white",
-                      margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.15, yanchor="top"),
-                      yaxis=dict(title="% of receptors", range=[0, 105], gridcolor="#eee"))
-    st.plotly_chart(bar, width="stretch")
-with col2:
-    st.metric("Actual efficacy at this concentration", f"{act_sel:.2f} %",
-              delta=f"{act_sel - apo_act:+.2f} % vs APO")
-    st.caption("% of theoretical maximum (all receptors in S3)")
-    if show_enz:
-        st.metric("Enzymatic response at this concentration", f"{float(m.enzymatic(act_sel)):.1f} %")
-    e_act = m.ec50(x, act)
-    st.metric("EC50, actual efficacy", f"{e_act:.3g} nM" if e_act else "– (none or biphasic)")
-    if show_enz:
-        e_enz = m.ec50(x, enz)
-        st.metric("EC50, enzymatic response", f"{e_enz:.3g} nM" if e_enz else "–")
-        if apo_act >= m.ENZYME_SATURATION:
-            st.caption(f"APO intrinsic activity is already ≥ {m.ENZYME_SATURATION:g} %, "
-                       "so the enzymatic read-out is saturated even without agonist.")
+def card(label, value, sub=None, delta=None):
+    sub_html = f"<small>{sub}</small>" if sub else ""
+    delta_html = f"<small>{delta}</small>" if delta else ""
+    return (f"<div class='card'><div class='k'>{label}{sub_html}</div>"
+            f"<div class='v'>{value}{delta_html}</div></div>")
+
+
+st.markdown("<h1 class='app-title'>GPCR agonist simulation</h1>"
+            "<div class='app-sub'>Thermodynamic equilibrium model: how an agonist redistributes the receptor over "
+            "states S0–S3. Agonist in large excess over receptor; concentrations in nM.</div>",
+            unsafe_allow_html=True)
+
+with st.container(border=True):
+    st.select_slider("Agonist concentration", options=C_GRID, key="conc", format_func=fmt_nM)
+    col1, col2 = st.columns([5, 3], gap="large")
+    with col1:
+        st.markdown(f"<div class='sec-title'>State distribution at {fmt_nM(ss.conc)}</div>"
+                    "<div class='sec-sub'>Grey: APO (no agonist) · coloured: with agonist</div>",
+                    unsafe_allow_html=True)
+        bar = go.Figure()
+        bar.add_trace(go.Bar(x=m.STATES, y=100 * apo, name="APO", marker_color="#cfcfcf",
+                             marker_line=dict(color="white", width=2),
+                             hovertemplate="%{x}: %{y:.2f} %<extra>APO</extra>"))
+        bar.add_trace(go.Bar(x=m.STATES, y=100 * f_sel, name="With agonist",
+                             marker_color=[COLORS[s_] for s_ in m.STATES], marker_line=dict(color="white", width=2),
+                             hovertemplate="%{x}: %{y:.2f} %<extra>with agonist</extra>"))
+        bar.update_layout(barmode="group", bargap=0.35, bargroupgap=0.06, height=300, plot_bgcolor="white",
+                          paper_bgcolor="white", font=FONT, showlegend=False,
+                          margin=dict(l=10, r=10, t=10, b=10),
+                          yaxis=dict(title="% of receptors", range=[0, 105], gridcolor="#eee", zeroline=False))
+        st.plotly_chart(bar, width="stretch")
+    with col2:
+        e_act = m.ec50(x, act)
+        html = card("Total response", f"{act_sel:.1f} %", sub="% of theoretical maximum",
+                    delta=f"{act_sel - apo_act:+.1f} vs APO")
+        html += card("EC50, total response", f"{e_act:.3g} nM" if e_act else "–",
+                     sub=None if e_act else "none or biphasic")
+        if show_enz:
+            e_enz = m.ec50(x, enz)
+            html += card("Enzymatic response", f"{float(m.enzymatic(act_sel)):.0f} %",
+                         sub=f"saturates at {m.ENZYME_SATURATION:g} % total response")
+            html += card("EC50, enzymatic response", f"{e_enz:.3g} nM" if e_enz else "–",
+                         sub=("already saturated in APO" if apo_act >= m.ENZYME_SATURATION else None))
+        st.markdown(html, unsafe_allow_html=True)
 
 # Two stacked charts with identical x-axes. Fixed margins keep the plot areas aligned.
-MARGIN = dict(l=80, r=80, t=40, b=10)
+MARGIN = dict(l=80, r=40, t=20, b=10)
 XAX = dict(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee",
            title="Agonist concentration (nM)", dtick=1)
-LEGEND_BELOW = dict(orientation="h", x=0.5, xanchor="center", y=-0.25, yanchor="top")
-vline = dict(x=c_sel, line=dict(color="#666", dash="dot", width=1))
+LEGEND_BELOW = dict(orientation="h", x=0.5, xanchor="center", y=-0.22, yanchor="top", font=dict(size=13))
+vline = dict(x=c_sel, line=dict(color="#888", dash="dot", width=1.2))
 
-st.markdown("**State distribution vs agonist concentration**")
+box1 = st.container(border=True)
+box1.markdown("<div class='sec-title'>State distribution vs agonist concentration</div>", unsafe_allow_html=True)
 fig1 = go.Figure()
 for i, s in enumerate(m.STATES):
-    fig1.add_trace(go.Scatter(x=x, y=100 * f[:, i], mode="lines", name=s, line=dict(color=COLORS[s], width=2),
+    fig1.add_trace(go.Scatter(x=x, y=100 * f[:, i], mode="lines", name=s, line=dict(color=COLORS[s], width=2.5),
                               hovertemplate=f"{s}: %{{y:.2f}} %<extra></extra>"))
 fig1.add_vline(**vline)
-fig1.update_layout(height=400, plot_bgcolor="white", hovermode="x unified", margin=MARGIN,
+fig1.update_layout(height=400, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
+                   margin=MARGIN,
                    xaxis=XAX, yaxis=dict(title="% of receptors", range=[-2, 102], gridcolor="#eee", automargin=False),
                    legend=LEGEND_BELOW)
-st.plotly_chart(fig1, width="stretch")
+box1.plotly_chart(fig1, width="stretch")
 
-st.markdown("**Concentration–response**")
+box2 = st.container(border=True)
+box2.markdown("<div class='sec-title'>Concentration–response</div>"
+              "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3</div>",
+              unsafe_allow_html=True)
 fig2 = go.Figure()
 contrib_s2 = 100 * f[:, 2] * a2                 # response from receptors in S2
 contrib_s3 = 100 * f[:, 3]                      # response from receptors in S3
@@ -221,11 +262,12 @@ fig2.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Total response",
                           line=dict(color="#000000", width=2.5),
                           hovertemplate="total: %{y:.2f} %<extra></extra>"))
 fig2.add_vline(**vline)
-fig2.update_layout(height=420, plot_bgcolor="white", hovermode="x unified", margin=MARGIN, xaxis=XAX,
+fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
+                   margin=MARGIN, xaxis=XAX,
                    yaxis=dict(title="Response (% of theoretical maximum)", range=[-2, 102], gridcolor="#eee",
                               automargin=False),
                    legend={**LEGEND_BELOW, "traceorder": "normal"})
-st.plotly_chart(fig2, width="stretch")
+box2.plotly_chart(fig2, width="stretch")
 
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)
