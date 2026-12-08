@@ -65,7 +65,7 @@ def load_config():
     GitHub take effect without restarting the app. Returns a fingerprint of the
     file contents so the app can tell when they changed."""
     global CONC_MIN, CONC_MAX, POTENCY_MIN, POTENCY_MAX, ENZYME_SATURATION, APO_PRESETS, AGENT_PRESETS, CAMP
-    files = ["settings.csv", "assumptions.csv", "gpcrs.csv", "ligands.csv"]
+    files = ["settings.csv", "assumptions.csv", "pdes.csv", "gpcrs.csv", "ligands.csv"]
     fingerprint = tuple((CONFIG / f).read_text(encoding="utf-8") for f in files)
 
     st_ = pd.read_csv(CONFIG / "settings.csv").set_index("setting")["value"].astype(float)
@@ -76,10 +76,14 @@ def load_config():
     CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,
-                       ac_copies_per_cell=15000, ac_rate_per_s=30, pde_copies_per_cell=42100, pde_kcat_per_s=12,
-                       pde_km_uM=3, cell_volume_pL=1.21)
+                       ac_copies_per_cell=15000, ac_rate_per_s=30, cell_volume_pL=1.21)
     CAMP.update({k: float(as_.get(k, v)) for k, v in assumptions.items()})
     CAMP["g_active_per_receptor"] = CAMP["g_activation_rate_per_s"] * CAMP["g_active_lifetime_s"]
+    PDES = pd.read_csv(CONFIG / "pdes.csv")
+    CAMP["pde_names"] = PDES["pde"].astype(str).tolist()
+    CAMP["pde_copies"] = PDES["copies_per_cell"].astype(float).values
+    CAMP["pde_kcat"] = PDES["kcat_per_s"].astype(float).values
+    CAMP["pde_km_nM"] = PDES["km_uM"].astype(float).values * 1000.0
 
     g = pd.read_csv(CONFIG / "gpcrs.csv").set_index("name")
     APO_PRESETS = {
@@ -119,44 +123,53 @@ def enzymatic(act_pct, saturation=None):
 AVOGADRO = 6.02214076e23
 
 
-def camp_cascade(activity_frac, receptors, t_end_s=600.0, dt=0.1):
+def camp_cascade(activity_frac, receptors, t_end_s=600.0, dt=0.25):
     """
     cAMP cascade per cell, for an array of receptor activities (0..1, fraction of theoretical maximum).
-    Protein copy numbers (Gαs, AC, PDE) are HEK293T values from the OpenCell protein abundance
-    dataset (Cho et al., Science 2022; PRIDE PXD029191). All values live in config/assumptions.csv.
+    Protein copy numbers (Gαs, AC, PDEs) are HEK293T values from the OpenCell protein abundance
+    dataset (Cho et al., Science 2022; PRIDE PXD029191). Values: config/assumptions.csv, config/pdes.csv.
 
     1. Active receptor equivalents R* = receptors * activity
     2. Active Gαs at steady state, limited by the Gαs pool (Gs_tot):
-       activation = rate * R* * (Gs_tot - G*) / Gs_tot,  inactivation = G* / lifetime
-       ->  G* = Gs_tot * y / (1 + y),  y = rate * lifetime * R* / Gs_tot
+       G* = Gs_tot * y / (1 + y),  y = rate * lifetime * R* / Gs_tot
        (50 active Gαs per fully active receptor while Gαs is plentiful)
     3. Gαs / AC complexes: every active Gαs binds AC until AC (AC_tot) runs out;
        smooth saturation  C = AC_tot * tanh(G* / AC_tot)
-    4. cAMP: d[cAMP]/dt = P - Vmax*[cAMP]/(Km + [cAMP])
-       P = ac_rate * C molecules/s, converted to nM with the cell volume;
-       Vmax = pde_kcat * [PDE], with [PDE] = PDE copies / cell volume.
-       Steady state: [cAMP] = Km * P / (Vmax - P).
-       If P exceeds Vmax there is no steady state; [cAMP] is then shown after 10 min.
-    Returns (G_active, AC_complexes, cAMP_nM), each an array like activity_frac.
+    4. cAMP production P = ac_rate * C (molecules/s, converted to nM with the cell volume).
+    5. cAMP hydrolysis: sum over the PDEs detected in HEK293T, each with its own copy number,
+       kcat and Km (Michaelis-Menten):  H([cAMP]) = sum_j kcat_j [PDE_j] [cAMP] / (Km_j + [cAMP])
+       High-affinity PDEs (PDE3B, PDE7A, PDE10A) saturate first; at high cAMP the hydrolysis
+       capacity is limited to sum_j kcat_j [PDE_j].
+    6. [cAMP] is integrated from 0 for 10 min. Where production stays below the PDE capacity this
+       reaches the steady state P = H([cAMP]) within seconds. Where production exceeds (or nearly
+       equals) the total PDE capacity there is no steady state within 10 min: cAMP keeps rising;
+       these points are flagged.
+    Returns (G_active, AC_complexes, cAMP_nM, steady) - arrays like activity_frac;
+    steady is False where no steady state exists.
     """
     c = CAMP
-    a = np.clip(np.asarray(activity_frac, dtype=float), 0, 1)
+    a = np.clip(np.atleast_1d(np.asarray(activity_frac, dtype=float)), 0, 1)
     gs_tot, ac_tot = c["gs_copies_per_cell"], c["ac_copies_per_cell"]
     y = c["g_active_per_receptor"] * receptors * a / gs_tot
     g = gs_tot * y / (1 + y)
     cplx = ac_tot * np.tanh(g / ac_tot)
-    nM_per_molecule = nm_per_molecule()
-    prod = c["ac_rate_per_s"] * cplx * nM_per_molecule            # nM/s
-    km = c["pde_km_uM"] * 1000.0                                  # nM
-    vmax = c["pde_kcat_per_s"] * c["pde_copies_per_cell"] * nM_per_molecule   # nM/s
-    with np.errstate(divide="ignore", invalid="ignore"):
-        camp = np.where(prod < vmax, km * prod / (vmax - prod), np.nan)
-    if np.isnan(camp).any():                                      # no steady state: integrate to t_end
-        c_t = np.zeros_like(prod)
-        for _ in range(int(round(t_end_s / dt))):
-            c_t = (c_t + dt * prod) / (1 + dt * vmax / (km + c_t))
-        camp = np.where(np.isnan(camp), c_t, camp)
-    return g, cplx, camp
+    npm = nm_per_molecule()
+    prod = c["ac_rate_per_s"] * cplx * npm                       # nM/s
+    vmax = c["pde_kcat"] * c["pde_copies"] * npm                 # nM/s per PDE
+    km = c["pde_km_nM"]
+
+    def hydrolysis(x):                                           # x: array of cAMP (nM)
+        return (vmax[None, :] * x[:, None] / (km[None, :] + x[:, None])).sum(axis=1)
+
+    # Integrate from [cAMP] = 0 over t_end (semi-implicit Euler, stable for fast hydrolysis).
+    # Where a steady state exists and is reached within t_end this equals the steady state.
+    c_t = np.zeros_like(prod)
+    for _ in range(int(round(t_end_s / dt))):
+        c_t = (c_t + dt * prod) / (1 + dt * (vmax[None, :] / (km[None, :] + c_t[:, None])).sum(axis=1))
+    camp = c_t
+    # steady state reached? (net rate negligible compared with production)
+    steady = np.abs(prod - hydrolysis(camp)) <= 0.01 * np.maximum(prod, 1e-12)
+    return g, cplx, camp, steady
 
 
 def nm_per_molecule():
@@ -166,12 +179,13 @@ def nm_per_molecule():
 def camp_derived():
     """Derived numbers shown in the documentation."""
     c = CAMP
-    pde_nM = c["pde_copies_per_cell"] * nm_per_molecule()
-    vmax = c["pde_kcat_per_s"] * pde_nM
-    return dict(gs_nM=c["gs_copies_per_cell"] * nm_per_molecule(), ac_nM=c["ac_copies_per_cell"] * nm_per_molecule(),
-                pde_nM=pde_nM, vmax_nM_s=vmax,
-                half_life_s=np.log(2) * c["pde_km_uM"] * 1000 / vmax,
-                pmax_nM_s=c["ac_rate_per_s"] * c["ac_copies_per_cell"] * nm_per_molecule())
+    npm = nm_per_molecule()
+    vmax = c["pde_kcat"] * c["pde_copies"] * npm
+    k_low = (vmax / c["pde_km_nM"]).sum()                        # first-order rate at low cAMP (1/s)
+    return dict(gs_nM=c["gs_copies_per_cell"] * npm, ac_nM=c["ac_copies_per_cell"] * npm,
+                pde_nM=c["pde_copies"].sum() * npm, vmax_nM_s=vmax.sum(),
+                half_life_s=np.log(2) / k_low,
+                pmax_nM_s=c["ac_rate_per_s"] * c["ac_copies_per_cell"] * npm)
 
 
 def sensor_response(camp_nM, kd_nM):

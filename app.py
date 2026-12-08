@@ -190,13 +190,14 @@ x = np.logspace(lo, hi, 400)
 f = m.distribution(x, apo, eff, pot)
 act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretical maximum
 receptors, kd_sensor = 10 ** ss.expr, 10 ** ss.kd
-g_act, ac_cplx, camp = m.camp_cascade(act / 100, receptors)
+g_act, ac_cplx, camp, camp_steady = m.camp_cascade(act / 100, receptors)
 camp_resp = m.sensor_response(camp, kd_sensor)  # cAMP response, % sensor occupied
 
 c_sel = 10 ** ss.conc
 f_sel = m.distribution(c_sel, apo, eff, pot)[0]
 act_sel = 100 * m.activity(f_sel, a2)
-g_sel, ac_sel, camp_sel = (float(v[0]) for v in m.camp_cascade([act_sel / 100], receptors))
+_g, _c, _camp, _st = m.camp_cascade([act_sel / 100], receptors)
+g_sel, ac_sel, camp_sel, steady_sel = float(_g[0]), float(_c[0]), float(_camp[0]), bool(_st[0])
 camp_resp_sel = float(m.sensor_response(camp_sel, kd_sensor))
 
 # ---------------------------------------------------------------- layout
@@ -241,7 +242,7 @@ with st.container(border=True):
         html += card("EC50, total response", f"{e_act:.3g} nM" if e_act else "–",
                      sub=None if e_act else "none or biphasic")
         e_camp = m.ec50(x, camp_resp)
-        html += card("cAMP", f"{camp_sel:,.3g} nM", sub="steady state")
+        html += card("cAMP", f"{camp_sel:,.3g} nM", sub="steady state" if steady_sel else "⚠ no steady state: value after 10 min")
         html += card("cAMP response", f"{camp_resp_sel:.0f} %", sub=f"sensor occupancy, Kd {fmt_nM(ss.kd)}")
         html += card("EC50, cAMP response", f"{e_camp:.3g} nM" if e_camp else "–",
                      sub=None if e_camp else "flat or biphasic")
@@ -303,7 +304,7 @@ box2.plotly_chart(fig2, width="stretch")
 
 box3 = st.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade</div>"
-              f"<div class='sec-sub'>Per cell, at steady state for the receptor activity at each agonist concentration · "
+              f"<div class='sec-sub'>Per cell, for the receptor activity at each agonist concentration; cAMP after 10 min (steady state where reached) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
 fig3 = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06)
 for r, (yv, name, col, unit) in enumerate([
@@ -319,7 +320,14 @@ fig3.update_xaxes(type="log", range=[lo, hi], exponentformat="power", showgrid=T
 fig3.update_xaxes(title="Agonist concentration (nM)", row=3, col=1)
 fig3.update_layout(height=640, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
                    margin=MARGIN, legend=LEGEND_BELOW | dict(y=-0.1))
+if (~camp_steady).any():
+    fig3.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), row=3, col=1,
+                   fillcolor="rgba(236,70,71,0.08)", line_width=0)
 box3.plotly_chart(fig3, width="stretch")
+if (~camp_steady).any():
+    box3.caption(f"⚠ Shaded: cAMP production reaches the total PDE capacity "
+                 f"({m.camp_derived()['vmax_nM_s']:,.0f} nM/s), so cAMP has not reached a steady state; the value "
+                 "after 10 min is shown and would keep rising.")
 
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)
@@ -327,7 +335,7 @@ with st.expander("Data table"):
     df = pd.DataFrame(100 * fs, columns=[f"{s} (%)" for s in m.STATES])
     df.insert(0, "Agonist concentration (nM)", xs)
     df["Actual efficacy (% of theor. max)"] = 100 * m.activity(fs, a2)
-    g_t, ac_t, camp_t = m.camp_cascade(df["Actual efficacy (% of theor. max)"].values / 100, receptors)
+    g_t, ac_t, camp_t, _ = m.camp_cascade(df["Actual efficacy (% of theor. max)"].values / 100, receptors)
     df["Active G proteins (per cell)"] = g_t
     df["G protein / AC complexes (per cell)"] = ac_t
     df["cAMP (nM)"] = camp_t
@@ -340,6 +348,7 @@ with st.expander("Settings and presets (editable tables)"):
     st.markdown("These tables live in the `config/` folder of the GitHub repo. Edit them there "
                 "(pencil icon → change → *Commit changes*); the app updates within a minute or two.")
     for fname, title in [("settings.csv", "Axes and slider ranges"), ("assumptions.csv", "cAMP model assumptions"),
+                         ("pdes.csv", "PDEs (copy numbers and kinetics)"),
                          ("gpcrs.csv", "GPCRs"),
                          ("ligands.csv", "Ligands")]:
         st.markdown(f"**{title}** · [edit `{fname}` on GitHub]({REPO}{fname})")
@@ -353,6 +362,8 @@ with st.expander("Model and assumptions"):
         f"With the current assumptions: Gαs {d['gs_nM']:,.0f} nM, AC {d['ac_nM']:,.1f} nM, PDE {d['pde_nM']:,.1f} nM; "
         f"maximal hydrolysis {d['vmax_nM_s']:,.0f} nM/s (cAMP half-life at low cAMP {d['half_life_s']:.1f} s); "
         f"maximal cAMP production with all AC engaged {d['pmax_nM_s']:,.0f} nM/s.")
+    st.markdown("**PDEs used** (edit `config/pdes.csv`):")
+    st.dataframe(pd.read_csv(m.CONFIG / "pdes.csv"), hide_index=True, width="stretch")
     st.markdown("**Source of protein copy numbers.** Gαs, adenylyl cyclase (AC3 + AC6 + AC9) and "
                 "cAMP-hydrolysing PDE copy numbers per HEK293T cell are from the OpenCell protein abundance "
                 "dataset (HEK293T copy numbers, nM and RNA TPM): Cho NH et al., *OpenCell: endogenous tagging for "

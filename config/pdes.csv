@@ -1,0 +1,9 @@
+pde,copies_per_cell,kcat_per_s,km_uM,source
+PDE8A,24989,2.9,1.0,"Copies: OpenCell HEK293T (Cho 2022). Kinetics: PDE8A1 catalytic domain, Mg2+ (Km 1.0 native prep; kcat 2.9 s-1); Wang et al., Biochemistry 2008"
+PDE3B,6387,18,0.4,"Copies: OpenCell. Km 0.4 µM and Vmax 9 µmol/min/mg (Bender & Beavo, Pharmacol Rev 2006); kcat from Vmax x 123 kDa"
+PDE4D,4107,3.9,1.5,"Copies: OpenCell. PDE4D2: Km 1.5 µM, kcat 3.9 s-1; Wang et al., J Biol Chem 2005"
+PDE7A,3727,1.6,0.2,"Copies: OpenCell. PDE7A1: Km 0.2 µM, kcat 1.6 s-1; Wang et al., J Biol Chem 2005"
+PDE4A,1531,3.9,1.5,"Copies: OpenCell. Kinetics assumed equal to PDE4D2 (same family)"
+PDE1B,893,10,10,"Copies: OpenCell. Km 10-24 µM and Vmax 10 µmol/min/mg (Bender & Beavo 2006); kcat from Vmax x 61 kDa; needs Ca2+/calmodulin, so an upper estimate"
+PDE10A,422,0.33,0.056,"Copies: OpenCell. PDE10A2: Km 0.056 µM, kcat 0.33 s-1; Wang et al., PNAS 2007"
+PDE11A,78,4,1.5,"Copies: OpenCell. Km 0.5-3 µM (Bender & Beavo 2006); kcat not reported, 4 s-1 assumed"

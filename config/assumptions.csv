@@ -4,7 +4,4 @@ g_active_lifetime_s,5,Time a G protein stays active (s),Christoph (model assumpt
 gs_copies_per_cell,350000,Gαs molecules per cell (GNAS 351301),"OpenCell, HEK293T; Cho et al., Science 2022 (PRIDE PXD029191)"
 ac_copies_per_cell,15000,Adenylyl cyclase molecules per cell (AC3 6904 + AC9 5639 + AC6 2404 = 14947),"OpenCell, HEK293T; Cho et al., Science 2022 (PRIDE PXD029191)"
 ac_rate_per_s,20,cAMP molecules produced per Gαs / AC complex per second,Christoph (model assumption)
-pde_copies_per_cell,42100,cAMP-hydrolysing PDE molecules per cell (PDE8A 3B 4A 4D 7A 1B 10A 11A; excludes cGMP-specific PDE5A and PDE9A),"OpenCell, HEK293T; Cho et al., Science 2022 (PRIDE PXD029191)"
-pde_kcat_per_s,12,Turnover per PDE molecule (s⁻¹); chosen so that cAMP half-life at low [cAMP] is ~3 s,Christoph's 3 s half-life (derived)
-pde_km_uM,3,Km of cAMP hydrolysis (µM),Christoph (model assumption)
 cell_volume_pL,1.21,Cell volume used to convert molecules per cell to concentration (pL),"HEK293 intracellular water space 1.21 µL per 10^6 cells; Chien et al., Drug Metab Dispos 2016"
