@@ -1,3 +1,4 @@
+import base64
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -391,6 +392,84 @@ fig4.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font
                                range=[-0.02 * max(camp.max(), 1), 1.02 * max(camp.max(), 1)],   # zero lines up with the left axis
                                tickmode="auto", nticks=6, tickformat=",.0f", showgrid=False, automargin=False))
 box4.plotly_chart(fig4, width="stretch")
+
+# Schematic of the cAMP cascade, drawn from the live config values and the current settings
+def cascade_svg():
+    c, d, npm = m.CAMP, m.camp_derived(), m.nm_per_molecule()
+    esc = lambda t: str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    out = []
+    def box(x, y, w, h, col, title, params, now):
+        out.append(f"<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='10' fill='white' stroke='{col}' stroke-width='2.5'/>")
+        out.append(f"<rect x='{x}' y='{y}' width='{w}' height='34' rx='10' fill='{col}'/>"
+                   f"<rect x='{x}' y='{y + 24}' width='{w}' height='10' fill='{col}'/>")
+        out.append(f"<text x='{x + w / 2}' y='{y + 23}' text-anchor='middle' font-size='16' font-weight='700' fill='white'>{esc(title)}</text>")
+        ty = y + 56
+        for line in params:
+            out.append(f"<text x='{x + 12}' y='{ty}' font-size='13' fill='#555'>{esc(line)}</text>"); ty += 19
+        ty = y + h - 14 - 19 * (len(now) - 1)
+        for line in now:
+            out.append(f"<text x='{x + 12}' y='{ty}' font-size='14' font-weight='700' fill='{col}'>{esc(line)}</text>"); ty += 19
+    def arrow(x1, y1, x2, y2, label=None):
+        out.append(f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='#555' stroke-width='2' marker-end='url(#ah)'/>")
+        if label:
+            out.append(f"<text x='{(x1 + x2) / 2}' y='{min(y1, y2) - 8}' text-anchor='middle' font-size='12' fill='#777'>{esc(label)}</text>")
+    W, H, Y, BH = 1200, 520, 6, 210
+    bw, xs = 196, [10, 258, 506, 754, 1002]
+    rstar = receptors * act_sel / 100
+    box(xs[0], Y, bw, BH, "#333", "Receptor", [
+        f"{receptors:,.0f} per cell", f"agonist {fmt_conc(c_sel)}", "activity from the state model"],
+        [f"activity {act_sel:.1f} %", f"= {rstar:,.0f} active / cell"])
+    box(xs[1], Y, bw, BH, CAMP_COLORS["g"], "Gαs", [
+        f"{c['gs_copies_per_cell']:,.0f} per cell ({d['gs_nM']:,.0f} nM)",
+        f"{c['g_activation_rate_per_s']:g} activated/s per receptor", f"active for {c['g_active_lifetime_s']:g} s",
+        f"→ {c['g_active_per_receptor']:g} Gαs* per active receptor"],
+        [f"{g_sel:,.0f} active", f"({100 * g_sel / c['gs_copies_per_cell']:.1f} % of Gαs)"])
+    box(xs[2], Y, bw, BH, CAMP_COLORS["ac"], "Gαs / AC complex", [
+        f"AC {c['ac_copies_per_cell']:,.0f} per cell ({d['ac_nM']:,.1f} nM)", "(AC3 + AC9 + AC6)",
+        f"Kd(Gαs·AC) {c['gas_ac_kd_nM']:g} nM", "mass action, exact quadratic"],
+        [f"{ac_sel:,.0f} complexes", f"({100 * ac_sel / c['ac_copies_per_cell']:.1f} % of AC)"])
+    box(xs[3], Y, bw, BH, CAMP_COLORS["camp"], "cAMP", [
+        f"AC kcat {c['ac_kcat_per_s']:g}/s", f"Km(ATP) {fmt_conc(1000 * c['ac_km_atp_uM'], 3)}", f"ATP {fmt_conc(1000 * c['atp_uM'])}, Ki(cAMP) {fmt_conc(1000 * c['ac_ki_camp_uM'])}", f"→ {d['ac_rate0']:.1f} cAMP/s per complex",
+        f"incubation {INC:g} min"],
+        [f"{fmt_conc(camp_sel)}" + ("" if steady_sel else " (rising)"), f"{ac_sel * float(m.ac_rate(camp_sel)) * npm:,.0f} nM/s made"])
+    box(xs[4], Y, bw, BH, "#b8860b", "cAMP assay", [
+        f"range {fmt_conc(range_lo)} – {fmt_conc(range_hi)}", "0 % below, 100 % above", "smooth step in log[cAMP]"],
+        [f"response {camp_resp_sel:.0f} %"])
+    for i in range(4):
+        arrow(xs[i] + bw + 2, Y + BH / 2, xs[i + 1] - 4, Y + BH / 2)
+    # PDEs
+    px, py, pw = xs[2], Y + BH + 70, xs[4] + bw - xs[2]
+    rows = list(zip(c["pde_names"], c["pde_copies"], c["pde_kcat"], c["pde_km_nM"]))
+    ph = 60 + 20 * ((len(rows) + 1) // 2)
+    out.append(f"<rect x='{px}' y='{py}' width='{pw}' height='{ph}' rx='10' fill='white' stroke='#c0392b' stroke-width='2.5'/>")
+    out.append(f"<text x='{px + 12}' y='{py + 24}' font-size='16' font-weight='700' fill='#c0392b'>PDEs (cAMP → AMP)</text>")
+    out.append(f"<text x='{px + pw - 12}' y='{py + 24}' text-anchor='end' font-size='13' fill='#555'>"
+               f"{c['pde_copies'].sum():,.0f} per cell · capacity {d['vmax_nM_s']:,.0f} nM/s · t½ at low cAMP {d['half_life_s']:.1f} s</text>")
+    hy = float(sum(v * camp_sel / (k + camp_sel) for v, k in zip(c["pde_kcat"] * c["pde_copies"] * npm, c["pde_km_nM"])))
+    for j, (n, cp, kc, km) in enumerate(rows):
+        cx, cy = px + 12 + (j % 2) * pw / 2, py + 48 + 20 * (j // 2)
+        out.append(f"<text x='{cx}' y='{cy}' font-size='13' fill='#555'><tspan font-weight='700' fill='#333'>{esc(n)}</tspan>"
+                   f"  {cp:,.0f}/cell · kcat {kc:g}/s · Km {km / 1000:g} µM</text>")
+    out.append(f"<text x='{px + 12}' y='{py + ph - 10}' font-size='14' font-weight='700' fill='#c0392b'>now hydrolysing {hy:,.0f} nM/s</text>")
+    arrow(xs[3] + bw / 2, Y + BH + 2, xs[3] + bw / 2, py - 4)
+    out.append(f"<text x='{xs[3] + bw / 2 + 8}' y='{Y + BH + 40}' font-size='12' fill='#777'>hydrolysis (Michaelis–Menten per PDE)</text>")
+    # footer
+    fy = py + ph + 34
+    out.append(f"<text x='10' y='{fy}' font-size='12' fill='#777'>Per HEK293T cell, volume {c['cell_volume_pL']:g} pL "
+               f"(1 molecule/cell = {npm * 1000:.2f} pM). Copy numbers: OpenCell (Cho et al., Science 2022). "
+               f"Bold values: at the selected agonist concentration. Parameters: config/assumptions.csv, config/pdes.csv.</text>")
+    H = fy + 14
+    return (f"<svg viewBox='0 0 {W} {H}' width='100%' xmlns='http://www.w3.org/2000/svg' "
+            f"style='font-family: \"Source Sans Pro\", Helvetica, Arial, sans-serif'><defs><marker id='ah' markerWidth='10' markerHeight='10' refX='9' refY='5' "
+            f"orient='auto'><path d='M0,0 L10,5 L0,10 z' fill='#555'/></marker></defs>" + "".join(out) + "</svg>")
+
+
+box5 = st.container(border=True)
+box5.markdown(f"<div class='sec-title'>cAMP cascade: scheme and assumptions</div>"
+              f"<div class='sec-sub'>At {fmt_conc(c_sel)} agonist · {receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
+_svg = base64.b64encode(cascade_svg().encode()).decode()
+box5.markdown(f"<img src='data:image/svg+xml;base64,{_svg}' style='width:100%' alt='cAMP cascade scheme'/>",
+              unsafe_allow_html=True)
 
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)
