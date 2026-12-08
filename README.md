@@ -11,7 +11,7 @@ all concentrations are in nM. See the docstring at the top of `model.py`.
 Edit the tables in the `config/` folder directly on GitHub (open the file → pencil icon → edit → **Commit changes**).
 The app picks up the change within a minute or two.
 - `config/settings.csv`: concentration axis range, slider ranges, and the start values of GPCR expression and of the cAMP assay dynamic range
-- `config/assumptions.csv`: cAMP-cascade assumptions (G protein activation, Gαs and AC copy numbers, AC rate, cell volume), with sources
+- `config/assumptions.csv`: cAMP-cascade assumptions (G protein activation, Gαs and AC copy numbers, AC kinetics (kcat, Km for ATP, Ki for cAMP), cellular ATP, cell volume), with sources
 - `config/pdes.csv`: one row per cAMP-hydrolysing PDE detected in HEK293T: copy number, kcat, Km, sources
 - `config/gpcrs.csv`: GPCR presets (S0 % of all, S1 and S2 % of remaining (max 99), S2 activity % of S3). Add a row for a new receptor.
 - `config/ligands.csv`: ligand presets (efficacy 1–3 in %, potency 1–3 in nM, potency 1 < 2 < 3). Add a row for a new ligand.
@@ -62,6 +62,9 @@ Edit a file on GitHub (pencil icon) and commit. The app redeploys automatically 
 - **PDE kinetics (kcat, Km for cAMP):** Wang H et al., J Biol Chem 2005 (PDE4D2, PDE7A1); Wang H et al., PNAS 2007 (PDE10A2);
   Wang H et al., Biochemistry 2008 (PDE8A1); Bender AT & Beavo JA, Pharmacol Rev 2006 (PDE3B, PDE1B, PDE11A Km and Vmax).
   Details per enzyme in `config/pdes.csv`.
+- **AC kinetics:** kcat 59 s⁻¹ for the Gαs-activated catalytic core (C1/C2, 30 °C), Dessauer CW & Gilman AG, J Biol Chem 272:27787 (1997),
+  as cited in *Catalytic mechanism of mammalian adenylyl cyclase: a computational investigation* (PMC5156327).
+  Km for MgATP (300 µM), Ki for cAMP (1 mM) and cellular ATP (3 mM) are model assumptions to be checked.
 - **Cell volume:** HEK293 intracellular water space 1.21 µL per 10^6 cells; Chien et al., Drug Metab Dispos (2016).
 - All values are in `config/assumptions.csv`, with a source column, and can be edited there.
 

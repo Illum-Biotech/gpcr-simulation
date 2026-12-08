@@ -77,7 +77,8 @@ def load_config():
     CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,
-                       ac_copies_per_cell=15000, ac_rate_per_s=30, cell_volume_pL=1.21, incubation_time_min=5)
+                       ac_copies_per_cell=15000, ac_kcat_per_s=59, ac_km_atp_uM=300, ac_ki_camp_uM=1000,
+                       atp_uM=3000, cell_volume_pL=1.21, incubation_time_min=5)
     CAMP.update({k: float(as_.get(k, v)) for k, v in assumptions.items()})
     CAMP["g_active_per_receptor"] = CAMP["g_activation_rate_per_s"] * CAMP["g_active_lifetime_s"]
     PDES = pd.read_csv(CONFIG / "pdes.csv")
@@ -136,7 +137,10 @@ def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
        (50 active Gαs per fully active receptor while Gαs is plentiful)
     3. Gαs / AC complexes: every active Gαs binds AC until AC (AC_tot) runs out;
        smooth saturation  C = AC_tot * tanh(G* / AC_tot)
-    4. cAMP production P = ac_rate * C (molecules/s, converted to nM with the cell volume).
+    4. cAMP production P = ac_rate([cAMP]) * C (molecules/s, converted to nM with the cell volume).
+       The turnover per Gαs / AC complex follows Michaelis-Menten kinetics for ATP, with cAMP
+       (the product already present) as a competitive inhibitor:
+           ac_rate = kcat * [ATP] / (Km_ATP * (1 + [cAMP] / Ki_cAMP) + [ATP])
     5. cAMP hydrolysis: sum over the PDEs detected in HEK293T, each with its own copy number,
        kcat and Km (Michaelis-Menten):  H([cAMP]) = sum_j kcat_j [PDE_j] [cAMP] / (Km_j + [cAMP])
        High-affinity PDEs (PDE3B, PDE7A, PDE10A) saturate first; at high cAMP the hydrolysis
@@ -157,7 +161,7 @@ def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
     g = gs_tot * y / (1 + y)
     cplx = ac_tot * np.tanh(g / ac_tot)
     npm = nm_per_molecule()
-    prod = c["ac_rate_per_s"] * cplx * npm                       # nM/s
+    prod_max = cplx * npm                                        # nM complexes; times ac_rate gives nM/s
     vmax = c["pde_kcat"] * c["pde_copies"] * npm                 # nM/s per PDE
     km = c["pde_km_nM"]
 
@@ -166,10 +170,12 @@ def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
 
     # Integrate from [cAMP] = 0 over t_end (semi-implicit Euler, stable for fast hydrolysis).
     # Where a steady state exists and is reached within t_end this equals the steady state.
-    c_t = np.zeros_like(prod)
+    c_t = np.zeros_like(prod_max)
     for _ in range(int(round(t_end_s / dt))):
-        c_t = (c_t + dt * prod) / (1 + dt * (vmax[None, :] / (km[None, :] + c_t[:, None])).sum(axis=1))
+        prod_t = ac_rate(c_t) * prod_max
+        c_t = (c_t + dt * prod_t) / (1 + dt * (vmax[None, :] / (km[None, :] + c_t[:, None])).sum(axis=1))
     camp = c_t
+    prod = ac_rate(camp) * prod_max
     # steady state reached? (net rate negligible compared with production)
     steady = np.abs(prod - hydrolysis(camp)) <= 0.01 * np.maximum(prod, 1e-12)
     return g, cplx, camp, steady
@@ -177,6 +183,13 @@ def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
 
 def nm_per_molecule():
     return 1e9 / (AVOGADRO * CAMP["cell_volume_pL"] * 1e-12)
+
+
+def ac_rate(camp_nM):
+    """cAMP made per Gαs / AC complex per second at the given cAMP (nM): MM in ATP, cAMP competitive."""
+    c = CAMP
+    return c["ac_kcat_per_s"] * c["atp_uM"] / (
+        c["ac_km_atp_uM"] * (1 + np.asarray(camp_nM, dtype=float) / (1000 * c["ac_ki_camp_uM"])) + c["atp_uM"])
 
 
 def camp_derived():
@@ -188,7 +201,8 @@ def camp_derived():
     return dict(gs_nM=c["gs_copies_per_cell"] * npm, ac_nM=c["ac_copies_per_cell"] * npm,
                 pde_nM=c["pde_copies"].sum() * npm, vmax_nM_s=vmax.sum(),
                 half_life_s=np.log(2) / k_low,
-                pmax_nM_s=c["ac_rate_per_s"] * c["ac_copies_per_cell"] * npm)
+                pmax_nM_s=float(ac_rate(0.0)) * c["ac_copies_per_cell"] * npm,
+                ac_rate0=float(ac_rate(0.0)))
 
 
 def sensor_response(camp_nM, low_nM, high_nM):

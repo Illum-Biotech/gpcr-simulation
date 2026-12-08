@@ -424,6 +424,7 @@ with st.expander("Model and assumptions"):
     st.markdown(
         f"With the current assumptions: Gαs {d['gs_nM']:,.0f} nM, AC {d['ac_nM']:,.1f} nM, PDE {d['pde_nM']:,.1f} nM; "
         f"maximal hydrolysis {d['vmax_nM_s']:,.0f} nM/s (cAMP half-life at low cAMP {d['half_life_s']:.1f} s); "
+        f"AC turnover {d['ac_rate0']:.0f} cAMP/s per Gαs / AC complex at zero cAMP (falls as cAMP builds up); "
         f"maximal cAMP production with all AC engaged {d['pmax_nM_s']:,.0f} nM/s.")
     st.markdown("**cAMP assay response**\n" + m.sensor_response.__doc__.split("\n", 2)[2].replace("    ", ""))
     st.markdown("**PDEs used** (edit `config/pdes.csv`):")
