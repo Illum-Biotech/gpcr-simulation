@@ -72,8 +72,7 @@ def load_config():
     CONC_MIN, CONC_MAX = st_["conc_min_nM"], st_["conc_max_nM"]
     POTENCY_MIN, POTENCY_MAX = st_["potency_min_nM"], st_["potency_max_nM"]
     ENZYME_SATURATION = st_.get("enzyme_saturation_pct", 5.0)
-    ranges = dict(expression_min=1e3, expression_max=1e6, sensor_kd_min_nM=1, sensor_kd_max_nM=1e4,
-                  incubation_min_min=1, incubation_max_min=10)
+    ranges = dict(expression_min=1e3, expression_max=1e6, sensor_kd_min_nM=1, sensor_kd_max_nM=1e4)
     CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, ac_complex_max=5000, ac_rate_per_s=30,
@@ -119,7 +118,7 @@ def enzymatic(act_pct, saturation=None):
 AVOGADRO = 6.02214076e23
 
 
-def camp_cascade(activity_frac, receptors, incubation_min, dt=0.1):
+def camp_cascade(activity_frac, receptors, t_end_s=600.0, dt=0.1):
     """
     cAMP cascade per cell, for an array of receptor activities (0..1, fraction of theoretical maximum).
 
@@ -131,7 +130,8 @@ def camp_cascade(activity_frac, receptors, incubation_min, dt=0.1):
     4. cAMP: d[cAMP]/dt = production - Vmax*[cAMP]/(Km + [cAMP])
        production = ac_rate * C molecules/s, converted to concentration with the cell volume;
        hydrolysis is Michaelis-Menten with Km = pde_km and, at low [cAMP], half-life t1/2:
-       Vmax/Km = ln2 / t1/2.  Integrated from [cAMP] = 0 over the incubation time.
+       Vmax/Km = ln2 / t1/2.  Steady state: [cAMP] = Km * P / (Vmax - P).
+       (If production exceeds Vmax there is no steady state; [cAMP] is then shown after 10 min.)
     Returns (G_active, AC_complexes, cAMP_nM), each an array like activity_frac.
     """
     c = CAMP
@@ -143,10 +143,13 @@ def camp_cascade(activity_frac, receptors, incubation_min, dt=0.1):
     km = c["pde_km_uM"] * 1000.0                                  # nM
     k = np.log(2) / c["camp_half_life_s"]
     vmax = k * km                                                 # nM/s
-    camp = np.zeros_like(prod)
-    n = int(round(incubation_min * 60 / dt))
-    for _ in range(n):                                            # semi-implicit Euler, stable for stiff decay
-        camp = (camp + dt * prod) / (1 + dt * vmax / (km + camp))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        camp = np.where(prod < vmax, km * prod / (vmax - prod), np.nan)
+    if np.isnan(camp).any():                                      # no steady state: integrate to t_end
+        c_t = np.zeros_like(prod)
+        for _ in range(int(round(t_end_s / dt))):
+            c_t = (c_t + dt * prod) / (1 + dt * vmax / (km + c_t))
+        camp = np.where(np.isnan(camp), c_t, camp)
     return g, cplx, camp
 
 

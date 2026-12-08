@@ -7,5 +7,3 @@ expression_min,1000,Lowest GPCR expression level on the slider (receptors per ce
 expression_max,1000000,Highest GPCR expression level on the slider (receptors per cell)
 sensor_kd_min_nM,1,Lowest cAMP sensor Kd on the slider (nM)
 sensor_kd_max_nM,10000,Highest cAMP sensor Kd on the slider (nM)
-incubation_min_min,1,Shortest incubation time on the slider (min)
-incubation_max_min,10,Longest incubation time on the slider (min)

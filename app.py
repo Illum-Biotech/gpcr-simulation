@@ -121,7 +121,6 @@ if ss.get("config_sig") != CONFIG_SIG:
     ss.conc = snap_c(ss.get("conc", 1.0))
     ss.expr = snap_g(E_GRID, ss.get("expr", 5.0))
     ss.kd = snap_g(K_GRID, ss.get("kd", 2.0))
-    ss.inc = float(np.clip(ss.get("inc", 5.0), m.CAMP["incubation_min_min"], m.CAMP["incubation_max_min"]))
 
 # ---------------------------------------------------------------- sidebar
 def row(label, sub=None, ratio=(2, 3)):
@@ -181,9 +180,6 @@ with st.sidebar:
         "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
     row("cAMP sensor Kd").select_slider(
         "cAMP sensor Kd", options=K_GRID, key="kd", format_func=fmt_nM, label_visibility="collapsed")
-    row("Incubation time").slider(
-        "Incubation time", m.CAMP["incubation_min_min"], m.CAMP["incubation_max_min"], step=0.5, key="inc",
-        format="%.1f min", label_visibility="collapsed")
 
 # ---------------------------------------------------------------- compute
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
@@ -194,13 +190,13 @@ x = np.logspace(lo, hi, 400)
 f = m.distribution(x, apo, eff, pot)
 act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretical maximum
 receptors, kd_sensor = 10 ** ss.expr, 10 ** ss.kd
-g_act, ac_cplx, camp = m.camp_cascade(act / 100, receptors, ss.inc)
+g_act, ac_cplx, camp = m.camp_cascade(act / 100, receptors)
 camp_resp = m.sensor_response(camp, kd_sensor)  # cAMP response, % sensor occupied
 
 c_sel = 10 ** ss.conc
 f_sel = m.distribution(c_sel, apo, eff, pot)[0]
 act_sel = 100 * m.activity(f_sel, a2)
-g_sel, ac_sel, camp_sel = (float(v[0]) for v in m.camp_cascade([act_sel / 100], receptors, ss.inc))
+g_sel, ac_sel, camp_sel = (float(v[0]) for v in m.camp_cascade([act_sel / 100], receptors))
 camp_resp_sel = float(m.sensor_response(camp_sel, kd_sensor))
 
 # ---------------------------------------------------------------- layout
@@ -245,7 +241,7 @@ with st.container(border=True):
         html += card("EC50, total response", f"{e_act:.3g} nM" if e_act else "–",
                      sub=None if e_act else "none or biphasic")
         e_camp = m.ec50(x, camp_resp)
-        html += card("cAMP", f"{camp_sel:,.3g} nM", sub=f"after {ss.inc:g} min incubation")
+        html += card("cAMP", f"{camp_sel:,.3g} nM", sub="steady state")
         html += card("cAMP response", f"{camp_resp_sel:.0f} %", sub=f"sensor occupancy, Kd {fmt_nM(ss.kd)}")
         html += card("EC50, cAMP response", f"{e_camp:.3g} nM" if e_camp else "–",
                      sub=None if e_camp else "flat or biphasic")
@@ -308,7 +304,7 @@ box2.plotly_chart(fig2, width="stretch")
 box3 = st.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade</div>"
               f"<div class='sec-sub'>Per cell, at steady state for the receptor activity at each agonist concentration · "
-              f"{receptors:,.0f} receptors/cell · cAMP after {ss.inc:g} min</div>", unsafe_allow_html=True)
+              f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
 fig3 = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06)
 for r, (yv, name, col, unit) in enumerate([
         (g_act, "Active G proteins", CAMP_COLORS["g"], "per cell"),
@@ -331,7 +327,7 @@ with st.expander("Data table"):
     df = pd.DataFrame(100 * fs, columns=[f"{s} (%)" for s in m.STATES])
     df.insert(0, "Agonist concentration (nM)", xs)
     df["Actual efficacy (% of theor. max)"] = 100 * m.activity(fs, a2)
-    g_t, ac_t, camp_t = m.camp_cascade(df["Actual efficacy (% of theor. max)"].values / 100, receptors, ss.inc)
+    g_t, ac_t, camp_t = m.camp_cascade(df["Actual efficacy (% of theor. max)"].values / 100, receptors)
     df["Active G proteins (per cell)"] = g_t
     df["G protein / AC complexes (per cell)"] = ac_t
     df["cAMP (nM)"] = camp_t
