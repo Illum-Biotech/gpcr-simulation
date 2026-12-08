@@ -5,3 +5,4 @@ gs_copies_per_cell,350000,Gαs molecules per cell (GNAS 351301),"OpenCell, HEK29
 ac_copies_per_cell,15000,Adenylyl cyclase molecules per cell (AC3 6904 + AC9 5639 + AC6 2404 = 14947),"OpenCell, HEK293T; Cho et al., Science 2022 (PRIDE PXD029191)"
 ac_rate_per_s,20,cAMP molecules produced per Gαs / AC complex per second,Christoph (model assumption)
 cell_volume_pL,1.21,Cell volume used to convert molecules per cell to concentration (pL),"HEK293 intracellular water space 1.21 µL per 10^6 cells; Chien et al., Drug Metab Dispos 2016"
+incubation_time_min,5,Incubation time with agonist before the cAMP read-out (min),Christoph (model assumption)

@@ -41,7 +41,8 @@ def snap_g(grid, v):
 
 
 E_GRID = log_grid(m.CAMP["expression_min"], m.CAMP["expression_max"])
-R_GRID = log_grid(m.CAMP["camp_range_min_nM"], m.CAMP["camp_range_max_nM"])
+R_WIDTH = m.CAMP["camp_range_width_decades"]
+R_GRID = log_grid(m.CAMP["camp_range_min_nM"], m.CAMP["camp_range_max_nM"] / 10 ** R_WIDTH)  # lower end
 
 
 def snap_c(v):
@@ -126,12 +127,7 @@ if ss.get("config_sig") != CONFIG_SIG:
     load_agent()
     ss.conc = snap_c(ss.get("conc", 1.0))
     ss.expr = snap_g(E_GRID, ss.get("expr", 5.0))
-    lo_r, hi_r = ss.get("crange", (2.0, 4.0))
-    lo_r, hi_r = snap_g(R_GRID, lo_r), snap_g(R_GRID, hi_r)
-    if hi_r <= lo_r:
-        lo_r, hi_r = R_GRID[0], R_GRID[min(20, len(R_GRID) - 1)]
-    ss.crange = (lo_r, hi_r)
-    ss.pop("crange_w", None)                    # let the range widget pick up the new value
+    ss.crange_lo = snap_g(R_GRID, ss.get("crange_lo", R_GRID[0]))
 
 # ---------------------------------------------------------------- sidebar
 def row(label, sub=None, ratio=(2, 3)):
@@ -199,11 +195,10 @@ with st.sidebar:
 
     row("GPCR expression", "receptors / cell").select_slider(
         "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
-    # A range select_slider must get its two-value default through `value` (not only via session state),
-    # otherwise Streamlit turns it into a single-value slider after the first interaction.
-    ss.crange = tuple(row("Dynamic range", "of cAMP assay").select_slider(
-        "Dynamic range of cAMP", options=R_GRID, value=tuple(ss.crange), key="crange_w", format_func=fmt_nM,
-        label_visibility="collapsed"))
+    # One handle moves a window of fixed width (camp_range_width_decades) along the cAMP axis.
+    row("Dynamic range", "of cAMP assay").select_slider(
+        "Dynamic range of cAMP", options=R_GRID, key="crange_lo",
+        format_func=lambda v: f"{fmt_nM(v)} – {fmt_nM(v + R_WIDTH)}", label_visibility="collapsed")
 
 # ---------------------------------------------------------------- compute
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
@@ -214,9 +209,8 @@ x = np.logspace(lo, hi, 400)
 f = m.distribution(x, apo, eff, pot)
 act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretical maximum
 receptors = 10 ** ss.expr
-range_lo, range_hi = 10 ** ss.crange[0], 10 ** ss.crange[1]
-if range_hi <= range_lo:                       # both handles on the same value
-    range_hi = range_lo * 10 ** 0.1
+range_lo, range_hi = 10 ** ss.crange_lo, 10 ** (ss.crange_lo + R_WIDTH)
+INC = m.CAMP["incubation_time_min"]
 g_act, ac_cplx, camp, camp_steady = m.camp_cascade(act / 100, receptors)
 camp_resp = m.sensor_response(camp, range_lo, range_hi)  # cAMP assay response (%)
 
@@ -269,8 +263,8 @@ with st.container(border=True):
         html += card("EC50, total response", f"{e_act:.3g} nM" if e_act else "–",
                      sub=None if e_act else "none or biphasic")
         e_camp = m.ec50(x, camp_resp)
-        html += card("cAMP", fmt_conc(camp_sel, 3), sub="steady state" if steady_sel else "⚠ no steady state: value after 10 min")
-        html += card("cAMP response", f"{camp_resp_sel:.0f} %", sub=f"assay range {fmt_nM(ss.crange[0])} – {fmt_nM(ss.crange[1])}")
+        html += card("cAMP", fmt_conc(camp_sel, 3), sub=f"after {INC:g} min (steady state)" if steady_sel else f"⚠ no steady state: value after {INC:g} min")
+        html += card("cAMP response", f"{camp_resp_sel:.0f} %", sub=f"assay range {fmt_nM(ss.crange_lo)} – {fmt_nM(ss.crange_lo + R_WIDTH)}")
         html += card("EC50, cAMP response", f"{e_camp:.3g} nM" if e_camp else "–",
                      sub=None if e_camp else "flat or biphasic")
         st.markdown(html, unsafe_allow_html=True)
@@ -331,7 +325,7 @@ box2.plotly_chart(fig2, width="stretch")
 
 box3 = st.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade</div>"
-              f"<div class='sec-sub'>Per cell, for the receptor activity at each agonist concentration; cAMP after 10 min (steady state where reached) · "
+              f"<div class='sec-sub'>Per cell, for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
 fig3 = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06)
 for r, (yv, name, col, unit) in enumerate([
@@ -354,7 +348,7 @@ box3.plotly_chart(fig3, width="stretch")
 if (~camp_steady).any():
     box3.caption(f"⚠ Shaded: cAMP production reaches the total PDE capacity "
                  f"({m.camp_derived()['vmax_nM_s']:,.0f} nM/s), so cAMP has not reached a steady state; the value "
-                 "after 10 min is shown and would keep rising.")
+                 f"after {INC:g} min is shown and would keep rising.")
 
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)

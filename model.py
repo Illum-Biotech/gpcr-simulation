@@ -72,11 +72,12 @@ def load_config():
     CONC_MIN, CONC_MAX = st_["conc_min_nM"], st_["conc_max_nM"]
     POTENCY_MIN, POTENCY_MAX = st_["potency_min_nM"], st_["potency_max_nM"]
     ENZYME_SATURATION = st_.get("enzyme_saturation_pct", 5.0)
-    ranges = dict(expression_min=1e3, expression_max=1e6, camp_range_min_nM=100, camp_range_max_nM=1e5)
+    ranges = dict(expression_min=1e3, expression_max=1e6, camp_range_min_nM=100, camp_range_max_nM=1e5,
+                  camp_range_width_decades=2)
     CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,
-                       ac_copies_per_cell=15000, ac_rate_per_s=30, cell_volume_pL=1.21)
+                       ac_copies_per_cell=15000, ac_rate_per_s=30, cell_volume_pL=1.21, incubation_time_min=5)
     CAMP.update({k: float(as_.get(k, v)) for k, v in assumptions.items()})
     CAMP["g_active_per_receptor"] = CAMP["g_activation_rate_per_s"] * CAMP["g_active_lifetime_s"]
     PDES = pd.read_csv(CONFIG / "pdes.csv")
@@ -123,7 +124,7 @@ def enzymatic(act_pct, saturation=None):
 AVOGADRO = 6.02214076e23
 
 
-def camp_cascade(activity_frac, receptors, t_end_s=600.0, dt=0.25):
+def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
     """
     cAMP cascade per cell, for an array of receptor activities (0..1, fraction of theoretical maximum).
     Protein copy numbers (Gαs, AC, PDEs) are HEK293T values from the OpenCell protein abundance
@@ -140,14 +141,16 @@ def camp_cascade(activity_frac, receptors, t_end_s=600.0, dt=0.25):
        kcat and Km (Michaelis-Menten):  H([cAMP]) = sum_j kcat_j [PDE_j] [cAMP] / (Km_j + [cAMP])
        High-affinity PDEs (PDE3B, PDE7A, PDE10A) saturate first; at high cAMP the hydrolysis
        capacity is limited to sum_j kcat_j [PDE_j].
-    6. [cAMP] is integrated from 0 for 10 min. Where production stays below the PDE capacity this
+    6. [cAMP] is integrated from 0 over the incubation time (5 min, assumptions.csv).
+       Where production stays below the PDE capacity this
        reaches the steady state P = H([cAMP]) within seconds. Where production exceeds (or nearly
-       equals) the total PDE capacity there is no steady state within 10 min: cAMP keeps rising;
+       equals) the total PDE capacity there is no steady state within the incubation: cAMP keeps rising;
        these points are flagged.
     Returns (G_active, AC_complexes, cAMP_nM, steady) - arrays like activity_frac;
     steady is False where no steady state exists.
     """
     c = CAMP
+    t_end_s = c["incubation_time_min"] * 60 if t_end_s is None else t_end_s
     a = np.clip(np.atleast_1d(np.asarray(activity_frac, dtype=float)), 0, 1)
     gs_tot, ac_tot = c["gs_copies_per_cell"], c["ac_copies_per_cell"]
     y = c["g_active_per_receptor"] * receptors * a / gs_tot
