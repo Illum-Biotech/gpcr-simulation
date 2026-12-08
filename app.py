@@ -155,20 +155,29 @@ st.plotly_chart(fig1, width="stretch")
 
 st.markdown("**Concentration–response**")
 fig2 = go.Figure()
-fig2.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Actual efficacy, % of theoretical maximum (left axis)",
-                          line=dict(color=RESP_COLOR, width=2.5),
-                          hovertemplate="actual efficacy: %{y:.2f} %<extra></extra>"))
-fig2.add_trace(go.Scatter(x=x, y=enz, mode="lines", yaxis="y2",
-                          name=f"Enzymatic response (e.g. cAMP), maxing out at {m.ENZYME_SATURATION:g} % (right axis)",
-                          line=dict(color=RESP_COLOR, width=2.5, dash="dash"),
-                          hovertemplate="enzymatic: %{y:.1f} %<extra></extra>"))
+contrib_s2 = 100 * f[:, 2] * a2                 # response from receptors in S2
+contrib_s3 = 100 * f[:, 3]                      # response from receptors in S3
+
+
+def _rgba(hex_color, alpha):
+    h = hex_color.lstrip("#")
+    return f"rgba({int(h[0:2], 16)}, {int(h[2:4], 16)}, {int(h[4:6], 16)}, {alpha})"
+
+
+fig2.add_trace(go.Scatter(x=x, y=contrib_s2, mode="lines", name="Contribution of S2", stackgroup="resp",
+                          line=dict(color=COLORS["S2"], width=1), fillcolor=_rgba(COLORS["S2"], 0.35),
+                          hovertemplate="S2: %{y:.2f} %<extra></extra>"))
+fig2.add_trace(go.Scatter(x=x, y=contrib_s3, mode="lines", name="Contribution of S3", stackgroup="resp",
+                          line=dict(color=COLORS["S3"], width=1), fillcolor=_rgba(COLORS["S3"], 0.35),
+                          hovertemplate="S3: %{y:.2f} %<extra></extra>"))
+fig2.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Total response",
+                          line=dict(color="#000000", width=2.5),
+                          hovertemplate="total: %{y:.2f} %<extra></extra>"))
 fig2.add_vline(**vline)
 fig2.update_layout(height=420, plot_bgcolor="white", hovermode="x unified", margin=MARGIN, xaxis=XAX,
-                   yaxis=dict(title="Actual efficacy (% of theor. max)", range=[-2, 102], gridcolor="#eee",
+                   yaxis=dict(title="Response (% of theoretical maximum)", range=[-2, 102], gridcolor="#eee",
                               automargin=False),
-                   yaxis2=dict(title="Enzymatic response (%)", range=[-2, 102], overlaying="y", side="right",
-                               showgrid=False, automargin=False),
-                   legend=LEGEND_BELOW)
+                   legend={**LEGEND_BELOW, "traceorder": "normal"})
 st.plotly_chart(fig2, width="stretch")
 
 with st.expander("Data table"):
