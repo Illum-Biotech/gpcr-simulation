@@ -41,7 +41,7 @@ def snap_g(grid, v):
 
 
 E_GRID = log_grid(m.CAMP["expression_min"], m.CAMP["expression_max"])
-K_GRID = log_grid(m.CAMP["sensor_kd_min_nM"], m.CAMP["sensor_kd_max_nM"])
+R_GRID = log_grid(m.CAMP["camp_range_min_nM"], m.CAMP["camp_range_max_nM"])
 
 
 def snap_c(v):
@@ -126,7 +126,12 @@ if ss.get("config_sig") != CONFIG_SIG:
     load_agent()
     ss.conc = snap_c(ss.get("conc", 1.0))
     ss.expr = snap_g(E_GRID, ss.get("expr", 5.0))
-    ss.kd = snap_g(K_GRID, ss.get("kd", 2.0))
+    lo_r, hi_r = ss.get("crange", (2.0, 4.0))
+    lo_r, hi_r = snap_g(R_GRID, lo_r), snap_g(R_GRID, hi_r)
+    if hi_r <= lo_r:
+        lo_r, hi_r = R_GRID[0], R_GRID[min(20, len(R_GRID) - 1)]
+    ss.crange = (lo_r, hi_r)
+    ss.pop("crange_w", None)                    # let the range widget pick up the new value
 
 # ---------------------------------------------------------------- sidebar
 def row(label, sub=None, ratio=(2, 3)):
@@ -138,7 +143,17 @@ def row(label, sub=None, ratio=(2, 3)):
 
 
 def fmt_nM(v):
-    return f"{float(f'{10 ** v:.2g}'):,g} nM"
+    return fmt_conc(10 ** v)
+
+
+def fmt_conc(nm, sig=2):
+    """Concentration in nM -> readable text, switching to µM / mM for large values."""
+    nm = float(f"{nm:.{sig}g}")
+    if nm >= 1e6:
+        return f"{nm / 1e6:g} mM"
+    if nm >= 1e3:
+        return f"{nm / 1e3:g} µM"
+    return f"{nm:g} nM"
 
 
 with st.sidebar:
@@ -184,8 +199,11 @@ with st.sidebar:
 
     row("GPCR expression", "receptors / cell").select_slider(
         "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
-    row("cAMP sensor Kd").select_slider(
-        "cAMP sensor Kd", options=K_GRID, key="kd", format_func=fmt_nM, label_visibility="collapsed")
+    # A range select_slider must get its two-value default through `value` (not only via session state),
+    # otherwise Streamlit turns it into a single-value slider after the first interaction.
+    ss.crange = tuple(row("Dynamic range", "of cAMP assay").select_slider(
+        "Dynamic range of cAMP", options=R_GRID, value=tuple(ss.crange), key="crange_w", format_func=fmt_nM,
+        label_visibility="collapsed"))
 
 # ---------------------------------------------------------------- compute
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
@@ -195,16 +213,19 @@ lo, hi = np.log10(m.CONC_MIN), np.log10(m.CONC_MAX)   # 0.0001 .. 10,000 nM
 x = np.logspace(lo, hi, 400)
 f = m.distribution(x, apo, eff, pot)
 act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretical maximum
-receptors, kd_sensor = 10 ** ss.expr, 10 ** ss.kd
+receptors = 10 ** ss.expr
+range_lo, range_hi = 10 ** ss.crange[0], 10 ** ss.crange[1]
+if range_hi <= range_lo:                       # both handles on the same value
+    range_hi = range_lo * 10 ** 0.1
 g_act, ac_cplx, camp, camp_steady = m.camp_cascade(act / 100, receptors)
-camp_resp = m.sensor_response(camp, kd_sensor)  # cAMP response, % sensor occupied
+camp_resp = m.sensor_response(camp, range_lo, range_hi)  # cAMP assay response (%)
 
 c_sel = 10 ** ss.conc
 f_sel = m.distribution(c_sel, apo, eff, pot)[0]
 act_sel = 100 * m.activity(f_sel, a2)
 _g, _c, _camp, _st = m.camp_cascade([act_sel / 100], receptors)
 g_sel, ac_sel, camp_sel, steady_sel = float(_g[0]), float(_c[0]), float(_camp[0]), bool(_st[0])
-camp_resp_sel = float(m.sensor_response(camp_sel, kd_sensor))
+camp_resp_sel = float(m.sensor_response(camp_sel, range_lo, range_hi))
 
 # ---------------------------------------------------------------- layout
 FONT = dict(family="Source Sans Pro, sans-serif", size=14, color="#333")
@@ -248,8 +269,8 @@ with st.container(border=True):
         html += card("EC50, total response", f"{e_act:.3g} nM" if e_act else "–",
                      sub=None if e_act else "none or biphasic")
         e_camp = m.ec50(x, camp_resp)
-        html += card("cAMP", f"{camp_sel:,.3g} nM", sub="steady state" if steady_sel else "⚠ no steady state: value after 10 min")
-        html += card("cAMP response", f"{camp_resp_sel:.0f} %", sub=f"sensor occupancy, Kd {fmt_nM(ss.kd)}")
+        html += card("cAMP", fmt_conc(camp_sel, 3), sub="steady state" if steady_sel else "⚠ no steady state: value after 10 min")
+        html += card("cAMP response", f"{camp_resp_sel:.0f} %", sub=f"assay range {fmt_nM(ss.crange[0])} – {fmt_nM(ss.crange[1])}")
         html += card("EC50, cAMP response", f"{e_camp:.3g} nM" if e_camp else "–",
                      sub=None if e_camp else "flat or biphasic")
         st.markdown(html, unsafe_allow_html=True)
@@ -297,7 +318,7 @@ fig2.add_trace(go.Scatter(x=x, y=contrib_s3, mode="lines", name="Contribution of
 fig2.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Total response",
                           line=dict(color="#000000", width=2.5),
                           hovertemplate="total: %{y:.2f} %<extra></extra>"))
-fig2.add_trace(go.Scatter(x=x, y=camp_resp, mode="lines", name="cAMP response (% sensor occupied)",
+fig2.add_trace(go.Scatter(x=x, y=camp_resp, mode="lines", name="cAMP response (assay signal)",
                           line=dict(color=CAMP_COLORS["camp"], width=2.5),
                           hovertemplate="cAMP response: %{y:.1f} %<extra></extra>"))
 fig2.add_vline(**vline)
@@ -345,7 +366,7 @@ with st.expander("Data table"):
     df["Active G proteins (per cell)"] = g_t
     df["G protein / AC complexes (per cell)"] = ac_t
     df["cAMP (nM)"] = camp_t
-    df["cAMP response (% sensor occupied)"] = m.sensor_response(camp_t, kd_sensor)
+    df["cAMP response (%)"] = m.sensor_response(camp_t, range_lo, range_hi)
     st.dataframe(df, width="stretch", hide_index=True)
     st.download_button("Download CSV", df.to_csv(index=False), "gpcr_simulation.csv", "text/csv")
 
@@ -368,6 +389,7 @@ with st.expander("Model and assumptions"):
         f"With the current assumptions: Gαs {d['gs_nM']:,.0f} nM, AC {d['ac_nM']:,.1f} nM, PDE {d['pde_nM']:,.1f} nM; "
         f"maximal hydrolysis {d['vmax_nM_s']:,.0f} nM/s (cAMP half-life at low cAMP {d['half_life_s']:.1f} s); "
         f"maximal cAMP production with all AC engaged {d['pmax_nM_s']:,.0f} nM/s.")
+    st.markdown("**cAMP assay response**\n" + m.sensor_response.__doc__.split("\n", 2)[2].replace("    ", ""))
     st.markdown("**PDEs used** (edit `config/pdes.csv`):")
     st.dataframe(pd.read_csv(m.CONFIG / "pdes.csv"), hide_index=True, width="stretch")
     st.markdown("**Source of protein copy numbers.** Gαs, adenylyl cyclase (AC3 + AC6 + AC9) and "

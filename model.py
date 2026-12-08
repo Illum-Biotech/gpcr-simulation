@@ -72,7 +72,7 @@ def load_config():
     CONC_MIN, CONC_MAX = st_["conc_min_nM"], st_["conc_max_nM"]
     POTENCY_MIN, POTENCY_MAX = st_["potency_min_nM"], st_["potency_max_nM"]
     ENZYME_SATURATION = st_.get("enzyme_saturation_pct", 5.0)
-    ranges = dict(expression_min=1e3, expression_max=1e6, sensor_kd_min_nM=1, sensor_kd_max_nM=1e4)
+    ranges = dict(expression_min=1e3, expression_max=1e6, camp_range_min_nM=100, camp_range_max_nM=1e5)
     CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,
@@ -188,9 +188,19 @@ def camp_derived():
                 pmax_nM_s=c["ac_rate_per_s"] * c["ac_copies_per_cell"] * npm)
 
 
-def sensor_response(camp_nM, kd_nM):
-    """Fraction of cAMP sensor occupied (%), simple 1:1 binding."""
-    return 100 * camp_nM / (camp_nM + kd_nM)
+def sensor_response(camp_nM, low_nM, high_nM):
+    """
+    cAMP assay response (%) as a sigmoid in log[cAMP] across the sensor's dynamic range.
+    Inputs: cAMP concentration, lower and upper end of the dynamic range (nM).
+    Hill curve centred on the geometric mean of the two ends, with a slope chosen so that
+    the response is 10 % at the lower end and 90 % at the upper end:
+        EC50 = sqrt(low * high),  n = log10(81) / log10(high / low)
+        response = 100 / (1 + (EC50 / [cAMP])^n)
+    """
+    camp = np.maximum(np.asarray(camp_nM, dtype=float), 1e-12)
+    ec50 = np.sqrt(low_nM * high_nM)
+    n = np.log10(81) / np.log10(high_nM / low_nM)
+    return 100 / (1 + (ec50 / camp) ** n)
 
 
 def ec50(x, y):
