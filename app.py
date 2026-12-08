@@ -127,8 +127,14 @@ if ss.get("config_sig") != CONFIG_SIG:
     load_apo()
     load_agent()
     ss.conc = snap_c(ss.get("conc", 1.0))
-    ss.expr = snap_g(E_GRID, ss.get("expr", 5.0))
-    ss.crange_lo = min(snap_g(R_GRID, ss.get("crange_lo", R_GRID[0])), R_LO_MAX)
+    # start values from settings.csv: used on first visit, and re-applied whenever they are edited
+    start = (m.CAMP["expression_start"], m.CAMP["camp_range_start_nM"])
+    if ss.get("start_sig") != start:
+        ss.start_sig = start
+        ss.expr = np.log10(start[0])
+        ss.crange_lo = np.log10(start[1])
+    ss.expr = snap_g(E_GRID, min(max(ss.expr, E_GRID[0]), E_GRID[-1]))
+    ss.crange_lo = snap_g(R_GRID, min(max(ss.crange_lo, R_GRID[0]), R_LO_MAX))
     ss.crange_n = ss.get("crange_n", 0) + 1
 
 # ---------------------------------------------------------------- sidebar

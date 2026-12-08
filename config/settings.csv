@@ -8,3 +8,5 @@ expression_max,1000000,Highest GPCR expression level on the slider (receptors pe
 camp_range_min_nM,100,Lowest cAMP concentration on the dynamic-range bar (nM)
 camp_range_max_nM,100000,Highest cAMP concentration on the dynamic-range bar (nM)
 camp_range_width_decades,2,Width of the cAMP assay dynamic range (orders of magnitude)
+expression_start,100000,GPCR expression when the app opens (receptors per cell)
+camp_range_start_nM,100,Lower end of the cAMP assay dynamic range when the app opens (nM); the upper end is this times 10^camp_range_width_decades
