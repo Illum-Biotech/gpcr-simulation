@@ -62,6 +62,7 @@ Edit a file on GitHub (pencil icon) and commit. The app redeploys automatically 
 - **PDE kinetics (kcat, Km for cAMP):** Wang H et al., J Biol Chem 2005 (PDE4D2, PDE7A1); Wang H et al., PNAS 2007 (PDE10A2);
   Wang H et al., Biochemistry 2008 (PDE8A1); Bender AT & Beavo JA, Pharmacol Rev 2006 (PDE3B, PDE1B, PDE11A Km and Vmax).
   Details per enzyme in `config/pdes.csv`.
+- **Gαs–AC binding:** mass action with Kd 200 nM (`gas_ac_kd_nM`), the Gαs EC50 for AC5/6 in Iancu RV et al., Biophys J (2007).
 - **AC kinetics:** turnover of Gαs-activated full-length AC5/6 ≈ 10 s⁻¹ (max. specific activity 4.52 µmol/min/mg, 130 kDa),
   Km for MgATP 315 µM and cellular ATP 5 mM: Iancu RV et al., Biophys J 92:3317 (2007), doi:10.1529/biophysj.106.095356;
   Yang et al., PLoS Comput Biol (2016), doi:10.1371/journal.pcbi.1005005. The isolated C1/C2 catalytic core turns over at 59 s⁻¹

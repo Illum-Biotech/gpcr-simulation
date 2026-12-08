@@ -77,7 +77,7 @@ def load_config():
     CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,
-                       ac_copies_per_cell=15000, ac_kcat_per_s=10, ac_km_atp_uM=315, ac_ki_camp_uM=1000,
+                       ac_copies_per_cell=15000, gas_ac_kd_nM=200, ac_kcat_per_s=10, ac_km_atp_uM=315, ac_ki_camp_uM=1000,
                        atp_uM=5000, cell_volume_pL=1.21, incubation_time_min=5)
     CAMP.update({k: float(as_.get(k, v)) for k, v in assumptions.items()})
     CAMP["g_active_per_receptor"] = CAMP["g_activation_rate_per_s"] * CAMP["g_active_lifetime_s"]
@@ -135,8 +135,9 @@ def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
     2. Active Gαs at steady state, limited by the Gαs pool (Gs_tot):
        G* = Gs_tot * y / (1 + y),  y = rate * lifetime * R* / Gs_tot
        (50 active Gαs per fully active receptor while Gαs is plentiful)
-    3. Gαs / AC complexes: every active Gαs binds AC until AC (AC_tot) runs out;
-       smooth saturation  C = AC_tot * tanh(G* / AC_tot)
+    3. Gαs / AC complexes by mass-action binding (Kd = gas_ac_kd_nM), exact quadratic solution
+       that accounts for depletion of both partners (all in nM):
+           C = ((G* + AC + Kd) - sqrt((G* + AC + Kd)^2 - 4 G* AC)) / 2
     4. cAMP production P = ac_rate([cAMP]) * C (molecules/s, converted to nM with the cell volume).
        The turnover per Gαs / AC complex follows Michaelis-Menten kinetics for ATP, with cAMP
        (the product already present) as a competitive inhibitor:
@@ -159,8 +160,10 @@ def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
     gs_tot, ac_tot = c["gs_copies_per_cell"], c["ac_copies_per_cell"]
     y = c["g_active_per_receptor"] * receptors * a / gs_tot
     g = gs_tot * y / (1 + y)
-    cplx = ac_tot * np.tanh(g / ac_tot)
     npm = nm_per_molecule()
+    gn, an, kd = g * npm, ac_tot * npm, c["gas_ac_kd_nM"]
+    b = gn + an + kd
+    cplx = (b - np.sqrt(np.maximum(b * b - 4 * gn * an, 0.0))) / 2 / npm   # complexes per cell
     prod_max = cplx * npm                                        # nM complexes; times ac_rate gives nM/s
     vmax = c["pde_kcat"] * c["pde_copies"] * npm                 # nM/s per PDE
     km = c["pde_km_nM"]
