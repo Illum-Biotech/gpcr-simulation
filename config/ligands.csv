@@ -1,5 +1,5 @@
 name,efficacy 1 (%),efficacy 2 (%),efficacy 3 (%),potency 1 (nM),potency 2 (nM),potency 3 (nM)
 Full agonist,100,100,100,0.1,5,10
-Partial agonist,80,40,20,0.1,5,10
+Partial agonist,80,70,70,0.1,5,10
 Stops at S2,100,100,0,0.1,5,10
-Low potency,100,100,100,1,10,99
+Low potency,100,100,100,10,100,1000
