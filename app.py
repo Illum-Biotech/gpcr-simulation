@@ -37,7 +37,10 @@ section[data-testid="stSidebar"] .note { font-size: 0.75rem; color: #555; line-h
 section[data-testid="stSidebar"] .box-title { font-weight: 700; font-size: 1rem; margin: 0.8rem 0 0.4rem;
     border-bottom: 1px solid #ddd; padding-bottom: 0.15rem; }
 section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { margin-bottom: 0; }
-section[data-testid="stSidebar"] [data-testid="stMetricValue"] { font-size: 1.8rem; line-height: 1.1; }
+section[data-testid="stSidebar"] .apo-box { display: flex; justify-content: space-between; align-items: center;
+    border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.4rem 0.8rem; margin: 0.3rem 0; background: #fff;
+    font-size: 0.9rem; }
+section[data-testid="stSidebar"] .apo-val { font-size: 1.6rem; font-weight: 600; }
 </style>""", unsafe_allow_html=True)
 
 
@@ -111,7 +114,9 @@ with st.sidebar:
     apo_act = 100 * m.activity(apo, a2)
     dist = ", ".join(f"{s_}: {100 * v:.3g} %" for s_, v in zip(m.STATES, apo))
     st.markdown(f"<div class='note'>State distribution (APO): {dist}.</div>", unsafe_allow_html=True)
-    st.metric("APO intrinsic activity", f"{apo_act:.3g} %", help="% of theoretical maximum (all receptors in S3)")
+    st.markdown(f"<div class='apo-box' title='% of theoretical maximum (all receptors in S3)'>"
+                f"<span>APO intrinsic activity</span><span class='apo-val'>{apo_act:.3g} %</span></div>",
+                unsafe_allow_html=True)
 
     st.markdown("<div class='box-title'>2 · Agent</div>", unsafe_allow_html=True)
     row("Ligand").selectbox("Ligand", list(m.AGENT_PRESETS), key="agent_preset", on_change=load_agent,
