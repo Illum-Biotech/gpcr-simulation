@@ -75,8 +75,9 @@ def load_config():
     ranges = dict(expression_min=1e3, expression_max=1e6, sensor_kd_min_nM=1, sensor_kd_max_nM=1e4)
     CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
-    assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, ac_complex_max=5000, ac_rate_per_s=30,
-                       pde_km_uM=3, camp_half_life_s=3, cell_volume_pL=2)
+    assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,
+                       ac_copies_per_cell=15000, ac_rate_per_s=30, pde_copies_per_cell=42100, pde_kcat_per_s=12,
+                       pde_km_uM=3, cell_volume_pL=1.21)
     CAMP.update({k: float(as_.get(k, v)) for k, v in assumptions.items()})
     CAMP["g_active_per_receptor"] = CAMP["g_activation_rate_per_s"] * CAMP["g_active_lifetime_s"]
 
@@ -121,28 +122,33 @@ AVOGADRO = 6.02214076e23
 def camp_cascade(activity_frac, receptors, t_end_s=600.0, dt=0.1):
     """
     cAMP cascade per cell, for an array of receptor activities (0..1, fraction of theoretical maximum).
+    Protein copy numbers (Gαs, AC, PDE) are HEK293T values from the OpenCell protein abundance
+    dataset (Cho et al., Science 2022; PRIDE PXD029191). All values live in config/assumptions.csv.
 
-    1. Active receptor equivalents  = receptors * activity
-    2. Active G proteins (steady state) = activation rate * lifetime * active receptors
-       (default 5 per second x 10 s = 50 per fully active receptor)
-    3. G protein / AC complexes: every active G protein binds AC until the ceiling is reached;
-       smooth saturation  C = Cmax * tanh(G / Cmax)  (slope 1 at low G, plateau at Cmax)
-    4. cAMP: d[cAMP]/dt = production - Vmax*[cAMP]/(Km + [cAMP])
-       production = ac_rate * C molecules/s, converted to concentration with the cell volume;
-       hydrolysis is Michaelis-Menten with Km = pde_km and, at low [cAMP], half-life t1/2:
-       Vmax/Km = ln2 / t1/2.  Steady state: [cAMP] = Km * P / (Vmax - P).
-       (If production exceeds Vmax there is no steady state; [cAMP] is then shown after 10 min.)
+    1. Active receptor equivalents R* = receptors * activity
+    2. Active Gαs at steady state, limited by the Gαs pool (Gs_tot):
+       activation = rate * R* * (Gs_tot - G*) / Gs_tot,  inactivation = G* / lifetime
+       ->  G* = Gs_tot * y / (1 + y),  y = rate * lifetime * R* / Gs_tot
+       (50 active Gαs per fully active receptor while Gαs is plentiful)
+    3. Gαs / AC complexes: every active Gαs binds AC until AC (AC_tot) runs out;
+       smooth saturation  C = AC_tot * tanh(G* / AC_tot)
+    4. cAMP: d[cAMP]/dt = P - Vmax*[cAMP]/(Km + [cAMP])
+       P = ac_rate * C molecules/s, converted to nM with the cell volume;
+       Vmax = pde_kcat * [PDE], with [PDE] = PDE copies / cell volume.
+       Steady state: [cAMP] = Km * P / (Vmax - P).
+       If P exceeds Vmax there is no steady state; [cAMP] is then shown after 10 min.
     Returns (G_active, AC_complexes, cAMP_nM), each an array like activity_frac.
     """
     c = CAMP
     a = np.clip(np.asarray(activity_frac, dtype=float), 0, 1)
-    g = c["g_active_per_receptor"] * receptors * a
-    cplx = c["ac_complex_max"] * np.tanh(g / c["ac_complex_max"])
-    nM_per_molecule = 1e9 / (AVOGADRO * c["cell_volume_pL"] * 1e-12)
-    prod = c["ac_rate_per_s"] * cplx * nM_per_molecule          # nM/s
+    gs_tot, ac_tot = c["gs_copies_per_cell"], c["ac_copies_per_cell"]
+    y = c["g_active_per_receptor"] * receptors * a / gs_tot
+    g = gs_tot * y / (1 + y)
+    cplx = ac_tot * np.tanh(g / ac_tot)
+    nM_per_molecule = nm_per_molecule()
+    prod = c["ac_rate_per_s"] * cplx * nM_per_molecule            # nM/s
     km = c["pde_km_uM"] * 1000.0                                  # nM
-    k = np.log(2) / c["camp_half_life_s"]
-    vmax = k * km                                                 # nM/s
+    vmax = c["pde_kcat_per_s"] * c["pde_copies_per_cell"] * nM_per_molecule   # nM/s
     with np.errstate(divide="ignore", invalid="ignore"):
         camp = np.where(prod < vmax, km * prod / (vmax - prod), np.nan)
     if np.isnan(camp).any():                                      # no steady state: integrate to t_end
@@ -151,6 +157,21 @@ def camp_cascade(activity_frac, receptors, t_end_s=600.0, dt=0.1):
             c_t = (c_t + dt * prod) / (1 + dt * vmax / (km + c_t))
         camp = np.where(np.isnan(camp), c_t, camp)
     return g, cplx, camp
+
+
+def nm_per_molecule():
+    return 1e9 / (AVOGADRO * CAMP["cell_volume_pL"] * 1e-12)
+
+
+def camp_derived():
+    """Derived numbers shown in the documentation."""
+    c = CAMP
+    pde_nM = c["pde_copies_per_cell"] * nm_per_molecule()
+    vmax = c["pde_kcat_per_s"] * pde_nM
+    return dict(gs_nM=c["gs_copies_per_cell"] * nm_per_molecule(), ac_nM=c["ac_copies_per_cell"] * nm_per_molecule(),
+                pde_nM=pde_nM, vmax_nM_s=vmax,
+                half_life_s=np.log(2) * c["pde_km_uM"] * 1000 / vmax,
+                pmax_nM_s=c["ac_rate_per_s"] * c["ac_copies_per_cell"] * nm_per_molecule())
 
 
 def sensor_response(camp_nM, kd_nM):

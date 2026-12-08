@@ -348,3 +348,14 @@ with st.expander("Settings and presets (editable tables)"):
 with st.expander("Model and assumptions"):
     st.markdown(m.__doc__)
     st.markdown("**cAMP cascade**\n" + m.camp_cascade.__doc__.split("\n", 2)[2].replace("    ", ""))
+    d = m.camp_derived()
+    st.markdown(
+        f"With the current assumptions: Gαs {d['gs_nM']:,.0f} nM, AC {d['ac_nM']:,.1f} nM, PDE {d['pde_nM']:,.1f} nM; "
+        f"maximal hydrolysis {d['vmax_nM_s']:,.0f} nM/s (cAMP half-life at low cAMP {d['half_life_s']:.1f} s); "
+        f"maximal cAMP production with all AC engaged {d['pmax_nM_s']:,.0f} nM/s.")
+    st.markdown("**Source of protein copy numbers.** Gαs, adenylyl cyclase (AC3 + AC6 + AC9) and "
+                "cAMP-hydrolysing PDE copy numbers per HEK293T cell are from the OpenCell protein abundance "
+                "dataset (HEK293T copy numbers, nM and RNA TPM): Cho NH et al., *OpenCell: endogenous tagging for "
+                "the cartography of human cellular organization*, Science 375, eabi6983 (2022); PRIDE PXD029191. "
+                "Cell volume: HEK293 intracellular water space 1.21 µL per 10⁶ cells (Chien et al., Drug Metab "
+                "Dispos 2016). Copy numbers are accurate to about 2-fold on average (proteomic ruler).")

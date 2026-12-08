@@ -11,7 +11,7 @@ all concentrations are in nM. See the docstring at the top of `model.py`.
 Edit the tables in the `config/` folder directly on GitHub (open the file → pencil icon → edit → **Commit changes**).
 The app picks up the change within a minute or two.
 - `config/settings.csv`: concentration axis range and slider ranges
-- `config/assumptions.csv`: cAMP-cascade assumptions (G protein activation, AC ceiling and rate, cAMP hydrolysis, cell volume)
+- `config/assumptions.csv`: cAMP-cascade assumptions (G protein activation, Gαs/AC/PDE copy numbers, AC rate, PDE kinetics, cell volume), with sources
 - `config/gpcrs.csv`: GPCR presets (S0 % of all, S1 and S2 % of remaining (max 99), S2 activity % of S3). Add a row for a new receptor.
 - `config/ligands.csv`: ligand presets (efficacy 1–3 in %, potency 1–3 in nM, potency 1 < 2 < 3). Add a row for a new ligand.
 Keep the header row and the column order unchanged; names must be unique.
@@ -52,3 +52,12 @@ Edit a file on GitHub (pencil icon) and commit. The app redeploys automatically 
 - Free apps go to sleep after some days without visitors; the first visitor then clicks "wake up" and waits ~30 s.
 - Streamlit Community Cloud does not support adding Google Analytics / Google Ads tags cleanly.
   If tracking matters, the same app can be rebuilt as a static HTML + Plotly page that you host yourself.
+
+## References
+- **Protein copy numbers (Gαs, adenylyl cyclase, PDE):** OpenCell protein abundance dataset, HEK293T copy numbers, nM and RNA TPM.
+  Cho NH et al., *OpenCell: Endogenous tagging for the cartography of human cellular organization*, Science 375, eabi6983 (2022).
+  PRIDE PXD029191. Values used: Gαs (GNAS) 351,301 → 350,000; AC3 + AC9 + AC6 = 14,947 → 15,000;
+  cAMP-hydrolysing PDEs (PDE8A, 3B, 4A, 4D, 7A, 1B, 10A, 11A) 42,100 per cell.
+- **Cell volume:** HEK293 intracellular water space 1.21 µL per 10^6 cells; Chien et al., Drug Metab Dispos (2016).
+- All values are in `config/assumptions.csv`, with a source column, and can be edited there.
+
