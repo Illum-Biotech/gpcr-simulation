@@ -3,7 +3,7 @@ conc_min_nM,0.0001,Lowest agonist concentration on the graphs and the concentrat
 conc_max_nM,100000,Highest agonist concentration on the graphs and the concentration slider (nM)
 potency_min_nM,0.01,Lowest value of the potency sliders (nM)
 potency_max_nM,1000,Highest value of the potency sliders (nM)
-expression_min,1000,Lowest GPCR expression level on the slider (receptors per cell)
+expression_min,100,Lowest GPCR expression level on the slider (receptors per cell)
 expression_max,1000000,Highest GPCR expression level on the slider (receptors per cell)
 camp_range_min_nM,100,Lowest cAMP concentration on the dynamic-range bar (nM)
 camp_range_max_nM,100000,Highest cAMP concentration on the dynamic-range bar (nM)
