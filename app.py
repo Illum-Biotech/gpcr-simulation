@@ -38,7 +38,7 @@ section[data-testid="stSidebar"] .box-title { font-weight: 700; font-size: 1rem;
     border-bottom: 1px solid #ddd; padding-bottom: 0.15rem; }
 section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { margin-bottom: 0; }
 section[data-testid="stSidebar"] .apo-box { display: flex; justify-content: space-between; align-items: center;
-    border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.4rem 0.8rem; margin: 0.3rem 0; background: #fff;
+    border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.4rem 0.8rem; margin: 0.9rem 0 1.4rem; background: #fff;
     font-size: 0.9rem; }
 section[data-testid="stSidebar"] .apo-val { font-size: 1.6rem; font-weight: 600; }
 </style>""", unsafe_allow_html=True)
