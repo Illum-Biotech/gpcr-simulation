@@ -42,7 +42,8 @@ def snap_g(grid, v):
 
 E_GRID = log_grid(m.CAMP["expression_min"], m.CAMP["expression_max"])
 R_WIDTH = m.CAMP["camp_range_width_decades"]
-R_GRID = log_grid(m.CAMP["camp_range_min_nM"], m.CAMP["camp_range_max_nM"] / 10 ** R_WIDTH)  # lower end
+R_GRID = log_grid(m.CAMP["camp_range_min_nM"], m.CAMP["camp_range_max_nM"])     # full cAMP axis (log10 nM)
+R_LO_MAX = snap_g(R_GRID, R_GRID[-1] - R_WIDTH)                                  # highest allowed lower end
 
 
 def snap_c(v):
@@ -127,7 +128,8 @@ if ss.get("config_sig") != CONFIG_SIG:
     load_agent()
     ss.conc = snap_c(ss.get("conc", 1.0))
     ss.expr = snap_g(E_GRID, ss.get("expr", 5.0))
-    ss.crange_lo = snap_g(R_GRID, ss.get("crange_lo", R_GRID[0]))
+    ss.crange_lo = min(snap_g(R_GRID, ss.get("crange_lo", R_GRID[0])), R_LO_MAX)
+    ss.crange_n = ss.get("crange_n", 0) + 1
 
 # ---------------------------------------------------------------- sidebar
 def row(label, sub=None, ratio=(2, 3)):
@@ -195,10 +197,19 @@ with st.sidebar:
 
     row("GPCR expression", "receptors / cell").select_slider(
         "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
-    # One handle moves a window of fixed width (camp_range_width_decades) along the cAMP axis.
+    # Two linked handles: moving either one shifts the whole window, which always spans
+    # camp_range_width_decades (2 orders of magnitude).
+    def _move_window():
+        new_lo, new_hi = ss[f"crange_w{ss.crange_n}"]
+        old_lo = ss.crange_lo
+        lo_new = new_lo if abs(new_lo - old_lo) > 1e-9 else new_hi - R_WIDTH
+        ss.crange_lo = snap_g(R_GRID, min(max(lo_new, R_GRID[0]), R_LO_MAX))
+        ss.crange_n += 1                           # new widget key: redraw both handles at the new window
+
     row("Dynamic range", "of cAMP assay").select_slider(
-        "Dynamic range of cAMP", options=R_GRID, key="crange_lo",
-        format_func=lambda v: f"{fmt_nM(v)} – {fmt_nM(v + R_WIDTH)}", label_visibility="collapsed")
+        "Dynamic range of cAMP", options=R_GRID, key=f"crange_w{ss.crange_n}",
+        value=(ss.crange_lo, snap_g(R_GRID, ss.crange_lo + R_WIDTH)),
+        format_func=fmt_nM, on_change=_move_window, label_visibility="collapsed")
 
 # ---------------------------------------------------------------- compute
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
