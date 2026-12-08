@@ -4,7 +4,13 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
 
+import importlib
+
 import model as m
+
+# Streamlit Cloud can keep an older version of model.py in memory after a git push;
+# reloading it on every run guarantees app.py and model.py always match.
+m = importlib.reload(m)
 
 st.set_page_config(page_title="GPCR agonist simulation", layout="wide")
 
