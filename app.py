@@ -13,6 +13,31 @@ GAP = 0.1                        # minimum spacing between potencies (log10 unit
 ss = st.session_state
 CONFIG_SIG = m.load_config()                    # re-read config/*.csv on every run
 LMIN, LMAX = np.log10(m.POTENCY_MIN), np.log10(m.POTENCY_MAX)
+P_STEP = 0.05                                   # potency grid in log10 units
+P_GRID = [round(v * P_STEP, 2) for v in range(int(np.ceil(LMIN / P_STEP - 1e-9)),
+                                              int(np.floor(LMAX / P_STEP + 1e-9)) + 1)]
+LMIN, LMAX = P_GRID[0], P_GRID[-1]
+
+
+def snap(v):
+    return min(P_GRID, key=lambda g: abs(g - v))
+
+st.markdown("""
+<style>
+section[data-testid="stSidebar"] { width: 25vw !important; min-width: 25vw !important; }
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: 0; }
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] { height: 1.2rem; padding: 0.2rem 1rem; }
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] { padding-top: 0; padding-bottom: 0.5rem; }
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.3rem; }
+section[data-testid="stSidebar"] [data-testid="stSliderTickBar"] { display: none; }
+section[data-testid="stSidebar"] .stSlider { padding-top: 0.6rem; }
+section[data-testid="stSidebar"] .lbl { font-size: 0.85rem; line-height: 1.1; }
+section[data-testid="stSidebar"] .lbl .sub { font-size: 0.72rem; color: #666; }
+section[data-testid="stSidebar"] .note { font-size: 0.75rem; color: #555; line-height: 1.25; margin: 0.1rem 0 0.2rem; }
+section[data-testid="stSidebar"] .box-title { font-weight: 700; font-size: 1rem; margin: 0.8rem 0 0.4rem;
+    border-bottom: 1px solid #ddd; padding-bottom: 0.15rem; }
+section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { margin-bottom: 0; }
+</style>""", unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------- state helpers
@@ -24,7 +49,7 @@ def load_apo():
 def load_agent():
     for k, val in m.AGENT_PRESETS[ss.agent_preset].items():
         if k.startswith("p"):
-            ss[k] = float(np.clip(np.log10(val), LMIN, LMAX))
+            ss[k] = snap(float(np.log10(val)))
         else:
             ss[k] = float(np.clip(val, 0, 100))
     order_potency("p1")                             # enforce potency 1 < 2 < 3
@@ -34,11 +59,11 @@ def order_potency(key):
     """Keep potency 1 < potency 2 < potency 3 by pushing the other sliders."""
     keys = ["p1", "p2", "p3"]
     i = keys.index(key)
-    ss[key] = float(np.clip(ss[key], LMIN + i * GAP, LMAX - (2 - i) * GAP))
+    ss[key] = snap(float(np.clip(ss[key], LMIN + i * GAP, LMAX - (2 - i) * GAP)))
     for j in range(i + 1, 3):
-        ss[keys[j]] = max(ss[keys[j]], ss[keys[j - 1]] + GAP)
+        ss[keys[j]] = snap(max(ss[keys[j]], ss[keys[j - 1]] + GAP))
     for j in range(i - 1, -1, -1):
-        ss[keys[j]] = min(ss[keys[j]], ss[keys[j + 1]] - GAP)
+        ss[keys[j]] = snap(min(ss[keys[j]], ss[keys[j + 1]] - GAP))
 
 
 # First visit, or the config tables changed: (re)load the selected presets
@@ -54,34 +79,50 @@ if ss.get("config_sig") != CONFIG_SIG:
     ss.conc = float(np.clip(ss.get("conc", 1.0), c_lo, c_hi))
 
 # ---------------------------------------------------------------- sidebar
+def row(label, sub=None, ratio=(2, 3)):
+    """One compact sidebar row: description on the left, control on the right."""
+    c1, c2 = st.columns(ratio, vertical_alignment="center", gap="small")
+    sub_html = f"<br><span class='sub'>{sub}</span>" if sub else ""
+    c1.markdown(f"<div class='lbl'>{label}{sub_html}</div>", unsafe_allow_html=True)
+    return c2
+
+
+def fmt_nM(v):
+    return f"{float(f'{10 ** v:.2g}'):,g} nM"
+
+
 with st.sidebar:
-    with st.container(border=True):
-        st.subheader("1 · APO status")
-        st.selectbox("GPCR", list(m.APO_PRESETS), key="apo_preset", on_change=load_apo)
-        st.slider("S0 (% of all receptors)", 0.0, 100.0, step=1.0, key="s0")
-        st.slider("S1 (% of remaining: all − S0)", 0.0, m.REMAINING_MAX, step=1.0, key="s1r")
-        st.slider("S2 (% of remaining: all − S0 − S1)", 0.0, m.REMAINING_MAX, step=1.0, key="s2r")
-        st.caption("S1 and S2 are limited to 99 % of the remaining receptors. S3 takes the rest.")
-        st.slider("G-protein activity of S2 (% of S3)", 0.0, 100.0, step=1.0, key="a2")
+    st.markdown("<div class='box-title'>1 · GPCR</div>", unsafe_allow_html=True)
+    row("GPCR").selectbox("GPCR", list(m.APO_PRESETS), key="apo_preset", on_change=load_apo,
+                          label_visibility="collapsed")
+    row("S0", "% total").slider("S0", 0.0, 100.0, step=1.0, key="s0", format="%.0f %%",
+                                label_visibility="collapsed")
+    row("S1", "% not S0").slider("S1", 0.0, m.REMAINING_MAX, step=1.0, key="s1r", format="%.0f %%",
+                                 label_visibility="collapsed")
+    row("S2", "% not S0/S1").slider("S2", 0.0, m.REMAINING_MAX, step=1.0, key="s2r", format="%.0f %%",
+                                    label_visibility="collapsed")
+    st.markdown("<div class='note'>S3 takes the rest.</div>", unsafe_allow_html=True)
+    row("S2 activity", "% of S3").slider("S2 activity", 0.0, 100.0, step=1.0, key="a2", format="%.0f %%",
+                                         label_visibility="collapsed")
 
-        apo = m.apo_from_sliders(ss.s0, ss.s1r, ss.s2r)
-        a2 = ss.a2 / 100.0
-        apo_act = 100 * m.activity(apo, a2)
-        st.markdown("**Computed APO state (% of total)**")
-        st.dataframe(pd.DataFrame([np.round(100 * apo, 2)], columns=m.STATES), hide_index=True, width="stretch")
-        st.metric("APO intrinsic activity", f"{apo_act:.2f} %", help="% of theoretical maximum (all receptors in S3)")
+    apo = m.apo_from_sliders(ss.s0, ss.s1r, ss.s2r)
+    a2 = ss.a2 / 100.0
+    apo_act = 100 * m.activity(apo, a2)
+    dist = ", ".join(f"{s_}: {100 * v:.3g} %" for s_, v in zip(m.STATES, apo))
+    st.markdown(f"<div class='note'>State distribution (APO): {dist}. "
+                f"APO intrinsic activity: <b>{apo_act:.3g} %</b></div>", unsafe_allow_html=True)
 
-    with st.container(border=True):
-        st.subheader("2 · Agent")
-        st.selectbox("Ligand", list(m.AGENT_PRESETS), key="agent_preset", on_change=load_agent)
-        for i in (1, 2, 3):
-            st.slider(f"Efficacy {i} (S{i-1}⇌S{i}, %)", 0.0, 100.0, step=1.0, key=f"e{i}")
-        st.caption("Potency sliders move in powers of ten. Potency 1 < 2 < 3 is enforced.")
-        for i in (1, 2, 3):
-            k = f"p{i}"
-            st.slider(f"Potency {i} (K{i}, log10 nM)", LMIN, LMAX, step=0.05, key=k, format="%.2f",
-                      on_change=order_potency, args=(k,))
-            st.caption(f"= {10 ** ss[k]:.4g} nM")
+    st.markdown("<div class='box-title'>2 · Agent</div>", unsafe_allow_html=True)
+    row("Ligand").selectbox("Ligand", list(m.AGENT_PRESETS), key="agent_preset", on_change=load_agent,
+                            label_visibility="collapsed")
+    for i in (1, 2, 3):
+        row(f"Efficacy {i}", f"(S{i-1} ⇌ S{i})").slider(f"Efficacy {i}", 0.0, 100.0, step=1.0, key=f"e{i}",
+                                                        format="%.0f %%", label_visibility="collapsed")
+    for i in (1, 2, 3):
+        k = f"p{i}"
+        row(f"Potency {i}", f"(S{i-1} ⇌ S{i})").select_slider(
+            f"Potency {i}", options=P_GRID, key=k, format_func=fmt_nM,
+            on_change=order_potency, args=(k,), label_visibility="collapsed")
 
 show_enz = True                                # enzymatic read-out is always shown
 
