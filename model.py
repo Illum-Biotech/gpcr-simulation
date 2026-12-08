@@ -193,17 +193,17 @@ def camp_derived():
 
 def sensor_response(camp_nM, low_nM, high_nM):
     """
-    cAMP assay response (%) as a sigmoid in log[cAMP] across the sensor's dynamic range.
+    cAMP assay response (%) as an S-shaped curve in log[cAMP] across the sensor's dynamic range.
     Inputs: cAMP concentration, lower and upper end of the dynamic range (nM).
-    Hill curve centred on the geometric mean of the two ends, with a slope chosen so that
-    the response is 10 % at the lower end and 90 % at the upper end:
-        EC50 = sqrt(low * high),  n = log10(81) / log10(high / low)
-        response = 100 / (1 + (EC50 / [cAMP])^n)
+    Position in the range on a log scale, clipped to 0–1:
+        x = (log[cAMP] − log low) / (log high − log low)
+    Smooth step (sigmoidal, flat at both ends, 50 % at the geometric mean of the two ends):
+        response = 100 · (3x² − 2x³)
+    So the response is exactly 0 % at or below the lower end and exactly 100 % at or above the upper end.
     """
     camp = np.maximum(np.asarray(camp_nM, dtype=float), 1e-12)
-    ec50 = np.sqrt(low_nM * high_nM)
-    n = np.log10(81) / np.log10(high_nM / low_nM)
-    return 100 / (1 + (ec50 / camp) ** n)
+    x = np.clip((np.log10(camp) - np.log10(low_nM)) / (np.log10(high_nM) - np.log10(low_nM)), 0.0, 1.0)
+    return 100 * x * x * (3 - 2 * x)
 
 
 def ec50(x, y):
