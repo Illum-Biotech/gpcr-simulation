@@ -287,7 +287,7 @@ with st.container(border=True):
         st.markdown(html, unsafe_allow_html=True)
 
 # Two stacked charts with identical x-axes. Fixed margins keep the plot areas aligned.
-MARGIN = dict(l=80, r=40, t=20, b=10)
+MARGIN = dict(l=80, r=90, t=20, b=10)   # r leaves room for the right-hand axis of the combined cascade chart
 XAX = dict(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee",
            title="Agonist concentration (nM)", dtick=1)
 LEGEND_BELOW = dict(orientation="h", x=0.5, xanchor="center", y=-0.22, yanchor="top", font=dict(size=13))
@@ -366,6 +366,31 @@ if (~camp_steady).any():
     box3.caption(f"⚠ Shaded: cAMP production reaches the total PDE capacity "
                  f"({m.camp_derived()['vmax_nM_s']:,.0f} nM/s), so cAMP has not reached a steady state; the value "
                  f"after {INC:g} min is shown and would keep rising.")
+
+# Same cascade in one chart: G proteins and complexes as % of their totals (left), cAMP in nM (right)
+box4 = st.container(border=True)
+box4.markdown("<div class='sec-title'>cAMP cascade, combined</div>"
+              f"<div class='sec-sub'>Active G proteins as % of all Gαs ({m.CAMP['gs_copies_per_cell']:,.0f}/cell), "
+              f"G protein / AC complexes as % of all AC ({m.CAMP['ac_copies_per_cell']:,.0f}/cell), "
+              f"cAMP after {INC:g} min (right axis) · {receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
+fig4 = go.Figure()
+for yv, name, col in [(100 * g_act / m.CAMP["gs_copies_per_cell"], "Active G proteins (% of all G proteins)", CAMP_COLORS["g"]),
+                      (100 * ac_cplx / m.CAMP["ac_copies_per_cell"], "G protein / AC complexes (% of all AC)", CAMP_COLORS["ac"])]:
+    fig4.add_trace(go.Scatter(x=x, y=yv, mode="lines", name=name, line=dict(color=col, width=2.5),
+                              hovertemplate=f"{name}: %{{y:.1f}} %<extra></extra>"))
+fig4.add_trace(go.Scatter(x=x, y=camp, mode="lines", name="cAMP (nM, right axis)", yaxis="y2",
+                          line=dict(color=CAMP_COLORS["camp"], width=2.5),
+                          hovertemplate="cAMP: %{y:,.3s} nM<extra></extra>"))
+fig4.add_vline(**vline)
+if (~camp_steady).any():
+    fig4.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), fillcolor="rgba(236,70,71,0.08)", line_width=0)
+fig4.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
+                   margin=MARGIN, xaxis=XAX, legend=LEGEND_BELOW,
+                   yaxis=dict(title="% of total (G protein or AC)", range=[-2, 102], gridcolor="#eee", automargin=False),
+                   yaxis2=dict(title="cAMP (nM)", overlaying="y", side="right",
+                               range=[-0.02 * max(camp.max(), 1), 1.02 * max(camp.max(), 1)],   # zero lines up with the left axis
+                               tickmode="auto", nticks=6, tickformat=",.0f", showgrid=False, automargin=False))
+box4.plotly_chart(fig4, width="stretch")
 
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)
