@@ -38,7 +38,8 @@ STATES = ["S0", "S1", "S2", "S3"]
 # ---------------------------------------------------------------------------
 # Editable tables in the config/ folder (edit them on GitHub, the app picks
 # up the change on its next deploy):
-#   config/settings.csv : axis ranges, slider ranges, enzymatic saturation
+#   config/settings.csv    : axis ranges and slider ranges
+#   config/assumptions.csv : cAMP-cascade assumptions (G protein, AC, cAMP hydrolysis, cell volume)
 #   config/gpcrs.csv    : receptor (APO) presets
 #   config/ligands.csv  : ligand (agent) presets
 #
@@ -55,6 +56,7 @@ CONFIG = Path(__file__).parent / "config"
 REMAINING_MAX = 99.0
 
 CONC_MIN = CONC_MAX = POTENCY_MIN = POTENCY_MAX = ENZYME_SATURATION = None
+CAMP = {}                                        # cAMP-model constants and slider ranges
 APO_PRESETS, AGENT_PRESETS = {}, {}
 
 
@@ -62,14 +64,22 @@ def load_config():
     """(Re)read the three tables in config/. Called on every app run, so edits on
     GitHub take effect without restarting the app. Returns a fingerprint of the
     file contents so the app can tell when they changed."""
-    global CONC_MIN, CONC_MAX, POTENCY_MIN, POTENCY_MAX, ENZYME_SATURATION, APO_PRESETS, AGENT_PRESETS
-    files = ["settings.csv", "gpcrs.csv", "ligands.csv"]
+    global CONC_MIN, CONC_MAX, POTENCY_MIN, POTENCY_MAX, ENZYME_SATURATION, APO_PRESETS, AGENT_PRESETS, CAMP
+    files = ["settings.csv", "assumptions.csv", "gpcrs.csv", "ligands.csv"]
     fingerprint = tuple((CONFIG / f).read_text(encoding="utf-8") for f in files)
 
     st_ = pd.read_csv(CONFIG / "settings.csv").set_index("setting")["value"].astype(float)
     CONC_MIN, CONC_MAX = st_["conc_min_nM"], st_["conc_max_nM"]
     POTENCY_MIN, POTENCY_MAX = st_["potency_min_nM"], st_["potency_max_nM"]
-    ENZYME_SATURATION = st_["enzyme_saturation_pct"]
+    ENZYME_SATURATION = st_.get("enzyme_saturation_pct", 5.0)
+    ranges = dict(expression_min=1e3, expression_max=1e6, sensor_kd_min_nM=1, sensor_kd_max_nM=1e4,
+                  incubation_min_min=1, incubation_max_min=10)
+    CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
+    as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
+    assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, ac_complex_max=5000, ac_rate_per_s=30,
+                       pde_km_uM=3, camp_half_life_s=3, cell_volume_pL=2)
+    CAMP.update({k: float(as_.get(k, v)) for k, v in assumptions.items()})
+    CAMP["g_active_per_receptor"] = CAMP["g_activation_rate_per_s"] * CAMP["g_active_lifetime_s"]
 
     g = pd.read_csv(CONFIG / "gpcrs.csv").set_index("name")
     APO_PRESETS = {
@@ -104,6 +114,45 @@ def enzymatic(act_pct, saturation=None):
     once actual efficacy reaches `saturation` % of the theoretical maximum."""
     saturation = ENZYME_SATURATION if saturation is None else saturation
     return np.minimum(np.asarray(act_pct) / saturation, 1.0) * 100
+
+
+AVOGADRO = 6.02214076e23
+
+
+def camp_cascade(activity_frac, receptors, incubation_min, dt=0.1):
+    """
+    cAMP cascade per cell, for an array of receptor activities (0..1, fraction of theoretical maximum).
+
+    1. Active receptor equivalents  = receptors * activity
+    2. Active G proteins (steady state) = activation rate * lifetime * active receptors
+       (default 5 per second x 10 s = 50 per fully active receptor)
+    3. G protein / AC complexes: every active G protein binds AC until the ceiling is reached;
+       smooth saturation  C = Cmax * tanh(G / Cmax)  (slope 1 at low G, plateau at Cmax)
+    4. cAMP: d[cAMP]/dt = production - Vmax*[cAMP]/(Km + [cAMP])
+       production = ac_rate * C molecules/s, converted to concentration with the cell volume;
+       hydrolysis is Michaelis-Menten with Km = pde_km and, at low [cAMP], half-life t1/2:
+       Vmax/Km = ln2 / t1/2.  Integrated from [cAMP] = 0 over the incubation time.
+    Returns (G_active, AC_complexes, cAMP_nM), each an array like activity_frac.
+    """
+    c = CAMP
+    a = np.clip(np.asarray(activity_frac, dtype=float), 0, 1)
+    g = c["g_active_per_receptor"] * receptors * a
+    cplx = c["ac_complex_max"] * np.tanh(g / c["ac_complex_max"])
+    nM_per_molecule = 1e9 / (AVOGADRO * c["cell_volume_pL"] * 1e-12)
+    prod = c["ac_rate_per_s"] * cplx * nM_per_molecule          # nM/s
+    km = c["pde_km_uM"] * 1000.0                                  # nM
+    k = np.log(2) / c["camp_half_life_s"]
+    vmax = k * km                                                 # nM/s
+    camp = np.zeros_like(prod)
+    n = int(round(incubation_min * 60 / dt))
+    for _ in range(n):                                            # semi-implicit Euler, stable for stiff decay
+        camp = (camp + dt * prod) / (1 + dt * vmax / (km + camp))
+    return g, cplx, camp
+
+
+def sensor_response(camp_nM, kd_nM):
+    """Fraction of cAMP sensor occupied (%), simple 1:1 binding."""
+    return 100 * camp_nM / (camp_nM + kd_nM)
 
 
 def ec50(x, y):

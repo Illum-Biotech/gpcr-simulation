@@ -1,0 +1,8 @@
+assumption,value,description
+g_activation_rate_per_s,5,G proteins activated per second by one fully active receptor
+g_active_lifetime_s,10,Time a G protein stays active (s); active G proteins per receptor = rate x lifetime
+ac_complex_max,5000,Ceiling of G protein / adenylyl cyclase complexes per cell (all active G proteins bind AC up to this number)
+ac_rate_per_s,30,cAMP molecules produced per G protein / AC complex per second
+pde_km_uM,3,Km of cAMP hydrolysis (µM)
+camp_half_life_s,3,Half-life of cAMP at low concentration (s)
+cell_volume_pL,2,Cell volume used to convert molecules per cell to concentration (pL)

@@ -10,7 +10,8 @@ all concentrations are in nM. See the docstring at the top of `model.py`.
 ## Changing settings and presets (no code needed)
 Edit the tables in the `config/` folder directly on GitHub (open the file → pencil icon → edit → **Commit changes**).
 The app picks up the change within a minute or two.
-- `config/settings.csv`: concentration axis range, potency slider range, enzymatic saturation (%)
+- `config/settings.csv`: concentration axis range and slider ranges
+- `config/assumptions.csv`: cAMP-cascade assumptions (G protein activation, AC ceiling and rate, cAMP hydrolysis, cell volume)
 - `config/gpcrs.csv`: GPCR presets (S0 % of all, S1 and S2 % of remaining (max 99), S2 activity % of S3). Add a row for a new receptor.
 - `config/ligands.csv`: ligand presets (efficacy 1–3 in %, potency 1–3 in nM, potency 1 < 2 < 3). Add a row for a new ligand.
 Keep the header row and the column order unchanged; names must be unique.

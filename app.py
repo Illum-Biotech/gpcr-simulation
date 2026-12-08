@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 import model as m
@@ -9,6 +10,7 @@ st.set_page_config(page_title="GPCR agonist simulation", layout="wide")
 
 COLORS = {"S0": "#257de0", "S1": "#f47230", "S2": "#00b894", "S3": "#f2a600"}
 RESP_COLOR = "#6a4ce2"
+CAMP_COLORS = {"g": "#ee7fac", "ac": "#008a17", "camp": "#6a4ce2"}
 GAP = 0.1                        # minimum spacing between potencies (log10 units)
 ss = st.session_state
 CONFIG_SIG = m.load_config()                    # re-read config/*.csv on every run
@@ -21,6 +23,19 @@ LMIN, LMAX = P_GRID[0], P_GRID[-1]
 
 C_GRID = [round(v * P_STEP, 2) for v in range(int(np.ceil(np.log10(m.CONC_MIN) / P_STEP - 1e-9)),
                                               int(np.floor(np.log10(m.CONC_MAX) / P_STEP + 1e-9)) + 1)]
+
+
+def log_grid(vmin, vmax, step=0.1):
+    return [round(i * step, 2) for i in range(int(np.ceil(np.log10(vmin) / step - 1e-9)),
+                                              int(np.floor(np.log10(vmax) / step + 1e-9)) + 1)]
+
+
+def snap_g(grid, v):
+    return min(grid, key=lambda g: abs(g - v))
+
+
+E_GRID = log_grid(m.CAMP["expression_min"], m.CAMP["expression_max"])
+K_GRID = log_grid(m.CAMP["sensor_kd_min_nM"], m.CAMP["sensor_kd_max_nM"])
 
 
 def snap_c(v):
@@ -58,11 +73,11 @@ section[data-testid="stSidebar"] .stSlider { padding-top: 0.6rem; }
 section[data-testid="stSidebar"] .lbl { font-size: 1.275rem; line-height: 1.1; color: #191919; }
 section[data-testid="stSidebar"] .lbl .sub { font-size: 1.0rem; color: #777; }
 section[data-testid="stSidebar"] .note { font-size: 0.85rem; color: #555; line-height: 1.3; margin: 0.35rem 0 0.35rem; }
-section[data-testid="stSidebar"] .box-title { font-weight: 700; font-size: 1.15rem; margin: 0.8rem 0 0.8rem;
+section[data-testid="stSidebar"] .box-title { font-weight: 700; font-size: 1.15rem; margin: 0.6rem 0 0.6rem;
     border-bottom: 2px solid #257de0; padding-bottom: 0.15rem; color: #191919; }
 section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { margin-bottom: 0; }
 section[data-testid="stSidebar"] .apo-box { display: flex; justify-content: space-between; align-items: center;
-    border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.4rem 0.8rem; margin: 0.9rem 0 1.4rem; background: #fff;
+    border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.4rem 0.8rem; margin: 0.6rem 0 0.9rem; background: #fff;
     font-size: 1rem; }
 section[data-testid="stSidebar"] .apo-val { font-size: 1.6rem; font-weight: 650; }
 </style>""", unsafe_allow_html=True)
@@ -104,6 +119,9 @@ if ss.get("config_sig") != CONFIG_SIG:
     load_apo()
     load_agent()
     ss.conc = snap_c(ss.get("conc", 1.0))
+    ss.expr = snap_g(E_GRID, ss.get("expr", 5.0))
+    ss.kd = snap_g(K_GRID, ss.get("kd", 2.0))
+    ss.inc = float(np.clip(ss.get("inc", 5.0), m.CAMP["incubation_min_min"], m.CAMP["incubation_max_min"]))
 
 # ---------------------------------------------------------------- sidebar
 def row(label, sub=None, ratio=(2, 3)):
@@ -153,7 +171,19 @@ with st.sidebar:
             f"Potency {i}", options=P_GRID, key=k, format_func=fmt_nM,
             on_change=order_potency, args=(k,), label_visibility="collapsed")
 
-show_enz = True                                # enzymatic read-out is always shown
+    st.markdown("<div class='box-title'>3 · cAMP response</div>", unsafe_allow_html=True)
+
+    def fmt_count(v):
+        n = float(f"{10 ** v:.2g}")
+        return f"{n / 1e6:g} M" if n >= 1e6 else (f"{n / 1e3:g} k" if n >= 1e3 else f"{n:g}")
+
+    row("GPCR expression", "receptors / cell").select_slider(
+        "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
+    row("cAMP sensor Kd").select_slider(
+        "cAMP sensor Kd", options=K_GRID, key="kd", format_func=fmt_nM, label_visibility="collapsed")
+    row("Incubation time").slider(
+        "Incubation time", m.CAMP["incubation_min_min"], m.CAMP["incubation_max_min"], step=0.5, key="inc",
+        format="%.1f min", label_visibility="collapsed")
 
 # ---------------------------------------------------------------- compute
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
@@ -163,11 +193,15 @@ lo, hi = np.log10(m.CONC_MIN), np.log10(m.CONC_MAX)   # 0.0001 .. 10,000 nM
 x = np.logspace(lo, hi, 400)
 f = m.distribution(x, apo, eff, pot)
 act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretical maximum
-enz = m.enzymatic(act)                         # enzymatic response, % of its own maximum
+receptors, kd_sensor = 10 ** ss.expr, 10 ** ss.kd
+g_act, ac_cplx, camp = m.camp_cascade(act / 100, receptors, ss.inc)
+camp_resp = m.sensor_response(camp, kd_sensor)  # cAMP response, % sensor occupied
 
 c_sel = 10 ** ss.conc
 f_sel = m.distribution(c_sel, apo, eff, pot)[0]
 act_sel = 100 * m.activity(f_sel, a2)
+g_sel, ac_sel, camp_sel = (float(v[0]) for v in m.camp_cascade([act_sel / 100], receptors, ss.inc))
+camp_resp_sel = float(m.sensor_response(camp_sel, kd_sensor))
 
 # ---------------------------------------------------------------- layout
 FONT = dict(family="Source Sans Pro, sans-serif", size=14, color="#333")
@@ -210,12 +244,11 @@ with st.container(border=True):
                     delta=f"{act_sel - apo_act:+.1f} vs APO")
         html += card("EC50, total response", f"{e_act:.3g} nM" if e_act else "–",
                      sub=None if e_act else "none or biphasic")
-        if show_enz:
-            e_enz = m.ec50(x, enz)
-            html += card("Enzymatic response", f"{float(m.enzymatic(act_sel)):.0f} %",
-                         sub=f"saturates at {m.ENZYME_SATURATION:g} % total response")
-            html += card("EC50, enzymatic response", f"{e_enz:.3g} nM" if e_enz else "–",
-                         sub=("already saturated in APO" if apo_act >= m.ENZYME_SATURATION else None))
+        e_camp = m.ec50(x, camp_resp)
+        html += card("cAMP", f"{camp_sel:,.3g} nM", sub=f"after {ss.inc:g} min incubation")
+        html += card("cAMP response", f"{camp_resp_sel:.0f} %", sub=f"sensor occupancy, Kd {fmt_nM(ss.kd)}")
+        html += card("EC50, cAMP response", f"{e_camp:.3g} nM" if e_camp else "–",
+                     sub=None if e_camp else "flat or biphasic")
         st.markdown(html, unsafe_allow_html=True)
 
 # Two stacked charts with identical x-axes. Fixed margins keep the plot areas aligned.
@@ -261,6 +294,9 @@ fig2.add_trace(go.Scatter(x=x, y=contrib_s3, mode="lines", name="Contribution of
 fig2.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Total response",
                           line=dict(color="#000000", width=2.5),
                           hovertemplate="total: %{y:.2f} %<extra></extra>"))
+fig2.add_trace(go.Scatter(x=x, y=camp_resp, mode="lines", name="cAMP response (% sensor occupied)",
+                          line=dict(color=CAMP_COLORS["camp"], width=2.5),
+                          hovertemplate="cAMP response: %{y:.1f} %<extra></extra>"))
 fig2.add_vline(**vline)
 fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
                    margin=MARGIN, xaxis=XAX,
@@ -269,13 +305,37 @@ fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font
                    legend={**LEGEND_BELOW, "traceorder": "normal"})
 box2.plotly_chart(fig2, width="stretch")
 
+box3 = st.container(border=True)
+box3.markdown("<div class='sec-title'>cAMP cascade</div>"
+              f"<div class='sec-sub'>Per cell, at steady state for the receptor activity at each agonist concentration · "
+              f"{receptors:,.0f} receptors/cell · cAMP after {ss.inc:g} min</div>", unsafe_allow_html=True)
+fig3 = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06)
+for r, (yv, name, col, unit) in enumerate([
+        (g_act, "Active G proteins", CAMP_COLORS["g"], "per cell"),
+        (ac_cplx, "G protein / AC complexes", CAMP_COLORS["ac"], "per cell"),
+        (camp, "cAMP", CAMP_COLORS["camp"], "nM")], start=1):
+    fig3.add_trace(go.Scatter(x=x, y=yv, mode="lines", name=name, line=dict(color=col, width=2.5),
+                              hovertemplate=f"{name}: %{{y:,.3s}} {unit}<extra></extra>"), row=r, col=1)
+    fig3.add_vline(row=r, col=1, **vline)
+    fig3.update_yaxes(title=dict(text=f"{name}<br><sub>{unit}</sub>", font=dict(size=13)), row=r, col=1,
+                      gridcolor="#eee", rangemode="tozero", automargin=False, tickformat="~s")
+fig3.update_xaxes(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee", dtick=1)
+fig3.update_xaxes(title="Agonist concentration (nM)", row=3, col=1)
+fig3.update_layout(height=640, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
+                   margin=MARGIN, legend=LEGEND_BELOW | dict(y=-0.1))
+box3.plotly_chart(fig3, width="stretch")
+
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)
     fs = m.distribution(xs, apo, eff, pot)
     df = pd.DataFrame(100 * fs, columns=[f"{s} (%)" for s in m.STATES])
     df.insert(0, "Agonist concentration (nM)", xs)
     df["Actual efficacy (% of theor. max)"] = 100 * m.activity(fs, a2)
-    df["Enzymatic response (%)"] = m.enzymatic(df["Actual efficacy (% of theor. max)"])
+    g_t, ac_t, camp_t = m.camp_cascade(df["Actual efficacy (% of theor. max)"].values / 100, receptors, ss.inc)
+    df["Active G proteins (per cell)"] = g_t
+    df["G protein / AC complexes (per cell)"] = ac_t
+    df["cAMP (nM)"] = camp_t
+    df["cAMP response (% sensor occupied)"] = m.sensor_response(camp_t, kd_sensor)
     st.dataframe(df, width="stretch", hide_index=True)
     st.download_button("Download CSV", df.to_csv(index=False), "gpcr_simulation.csv", "text/csv")
 
@@ -283,10 +343,12 @@ REPO = "https://github.com/Illum-Biotech/gpcr-simulation/blob/main/config/"
 with st.expander("Settings and presets (editable tables)"):
     st.markdown("These tables live in the `config/` folder of the GitHub repo. Edit them there "
                 "(pencil icon → change → *Commit changes*); the app updates within a minute or two.")
-    for fname, title in [("settings.csv", "Axes and slider ranges"), ("gpcrs.csv", "GPCRs"),
+    for fname, title in [("settings.csv", "Axes and slider ranges"), ("assumptions.csv", "cAMP model assumptions"),
+                         ("gpcrs.csv", "GPCRs"),
                          ("ligands.csv", "Ligands")]:
         st.markdown(f"**{title}** · [edit `{fname}` on GitHub]({REPO}{fname})")
         st.dataframe(pd.read_csv(m.CONFIG / fname), hide_index=True, width="stretch")
 
 with st.expander("Model and assumptions"):
     st.markdown(m.__doc__)
+    st.markdown("**cAMP cascade**\n" + m.camp_cascade.__doc__.split("\n", 2)[2].replace("    ", ""))
