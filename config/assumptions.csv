@@ -3,9 +3,9 @@ g_activation_rate_per_s,5,G proteins activated per second by one fully active re
 g_active_lifetime_s,5,Time a G protein stays active (s),Christoph (model assumption)
 gs_copies_per_cell,350000,Gαs molecules per cell (GNAS 351301),"OpenCell, HEK293T; Cho et al., Science 2022 (PRIDE PXD029191)"
 ac_copies_per_cell,15000,Adenylyl cyclase molecules per cell (AC3 6904 + AC9 5639 + AC6 2404 = 14947),"OpenCell, HEK293T; Cho et al., Science 2022 (PRIDE PXD029191)"
-ac_kcat_per_s,59,Turnover of a Gαs-activated AC at saturating ATP and no cAMP (cAMP per s),"Dessauer & Gilman, J Biol Chem 1997 (soluble C1/C2 catalytic core, 30 °C); value as cited in 'Catalytic mechanism of mammalian adenylyl cyclase: a computational investigation' (PMC5156327)"
-ac_km_atp_uM,300,Km of Gαs-activated AC for MgATP (µM),"Model assumption: typical range 0.1–0.5 mM for mammalian AC, to be checked"
-ac_ki_camp_uM,1000,"Inhibition constant of cAMP on AC (product inhibition, competitive with ATP) (µM)","Model assumption: weak product inhibition (mM range), to be checked"
-atp_uM,3000,Free MgATP in the cell (µM),"Model assumption: typical cellular ATP 1–5 mM"
+ac_kcat_per_s,10,"Turnover of a Gαs-activated full-length AC (AC5/6) at saturating ATP (cAMP per s); 59/s for the isolated C1/C2 catalytic core (Dessauer & Gilman, J Biol Chem 1997) is an upper bound","Max. specific activity 4.52 µmol/min/mg × 130 kDa ≈ 9.8/s: Iancu et al., Biophys J 2007 (doi:10.1529/biophysj.106.095356); Yang et al., PLoS Comput Biol 2016 (doi:10.1371/journal.pcbi.1005005)"
+ac_km_atp_uM,315,Km of AC (AC5/6) for MgATP (µM),"Iancu et al., Biophys J 2007; Yang et al., PLoS Comput Biol 2016"
+ac_ki_camp_uM,1000,"Inhibition constant of cAMP on AC (product inhibition, modelled as competitive with ATP) (µM)","No Ki found for mammalian AC. cAMP inhibition is mixed and weak: Johnson & Shoshani, J Biol Chem 1990; cAMP leaves the enzyme first, PPi release is rate-limiting: Dessauer & Gilman, J Biol Chem 1997 (doi:10.1074/jbc.272.44.27787). Published cAMP models omit it. Placeholder."
+atp_uM,5000,Free MgATP in the cell (µM),"Iancu et al., Biophys J 2007; Yang et al., PLoS Comput Biol 2016"
 cell_volume_pL,1.21,Cell volume used to convert molecules per cell to concentration (pL),"HEK293 intracellular water space 1.21 µL per 10^6 cells; Chien et al., Drug Metab Dispos 2016"
 incubation_time_min,5,Incubation time with agonist before the cAMP read-out (min),Christoph (model assumption)

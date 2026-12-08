@@ -62,9 +62,12 @@ Edit a file on GitHub (pencil icon) and commit. The app redeploys automatically 
 - **PDE kinetics (kcat, Km for cAMP):** Wang H et al., J Biol Chem 2005 (PDE4D2, PDE7A1); Wang H et al., PNAS 2007 (PDE10A2);
   Wang H et al., Biochemistry 2008 (PDE8A1); Bender AT & Beavo JA, Pharmacol Rev 2006 (PDE3B, PDE1B, PDE11A Km and Vmax).
   Details per enzyme in `config/pdes.csv`.
-- **AC kinetics:** kcat 59 s⁻¹ for the Gαs-activated catalytic core (C1/C2, 30 °C), Dessauer CW & Gilman AG, J Biol Chem 272:27787 (1997),
-  as cited in *Catalytic mechanism of mammalian adenylyl cyclase: a computational investigation* (PMC5156327).
-  Km for MgATP (300 µM), Ki for cAMP (1 mM) and cellular ATP (3 mM) are model assumptions to be checked.
+- **AC kinetics:** turnover of Gαs-activated full-length AC5/6 ≈ 10 s⁻¹ (max. specific activity 4.52 µmol/min/mg, 130 kDa),
+  Km for MgATP 315 µM and cellular ATP 5 mM: Iancu RV et al., Biophys J 92:3317 (2007), doi:10.1529/biophysj.106.095356;
+  Yang et al., PLoS Comput Biol (2016), doi:10.1371/journal.pcbi.1005005. The isolated C1/C2 catalytic core turns over at 59 s⁻¹
+  (Dessauer CW & Gilman AG, J Biol Chem 272:27787 (1997), doi:10.1074/jbc.272.44.27787), an upper bound.
+  cAMP product inhibition of mammalian AC is mixed and weak (Johnson RA & Shoshani I, J Biol Chem 265:11595 (1990)); no Ki was found,
+  so `ac_ki_camp_uM` (1 mM) is a placeholder.
 - **Cell volume:** HEK293 intracellular water space 1.21 µL per 10^6 cells; Chien et al., Drug Metab Dispos (2016).
 - All values are in `config/assumptions.csv`, with a source column, and can be edited there.
 

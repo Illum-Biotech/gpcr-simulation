@@ -77,8 +77,8 @@ def load_config():
     CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,
-                       ac_copies_per_cell=15000, ac_kcat_per_s=59, ac_km_atp_uM=300, ac_ki_camp_uM=1000,
-                       atp_uM=3000, cell_volume_pL=1.21, incubation_time_min=5)
+                       ac_copies_per_cell=15000, ac_kcat_per_s=10, ac_km_atp_uM=315, ac_ki_camp_uM=1000,
+                       atp_uM=5000, cell_volume_pL=1.21, incubation_time_min=5)
     CAMP.update({k: float(as_.get(k, v)) for k, v in assumptions.items()})
     CAMP["g_active_per_receptor"] = CAMP["g_activation_rate_per_s"] * CAMP["g_active_lifetime_s"]
     PDES = pd.read_csv(CONFIG / "pdes.csv")
