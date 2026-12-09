@@ -538,7 +538,7 @@ with tab3:
                                          marker=dict(size=5), hovertemplate="cAMP production: %{y:.3g} nM<extra></extra>"))
                 fig.add_vline(x=now_, line=dict(color="#888", dash="dot", width=1.2))
                 fig.update_layout(height=300, plot_bgcolor="white", paper_bgcolor="white", font=dict(FONT, size=12),
-                                  margin=dict(l=60, r=15, t=20, b=10), showlegend=(i == 0), hovermode="x unified",
+                                  margin=dict(l=60, r=15, t=20, b=10), showlegend=True, hovermode="x unified",
                                   legend=dict(orientation="h", x=0, y=1.12, yanchor="bottom", font=dict(size=11)),
                                   xaxis=dict(title=f"{label_} ({unit_})", type="log" if key_ == "receptors" else "linear",
                                              gridcolor="#eee", exponentformat="power" if key_ == "receptors" else "none",
