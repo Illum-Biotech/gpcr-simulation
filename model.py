@@ -184,6 +184,47 @@ def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25, p=None):
     return g, cplx, camp, steady
 
 
+def camp_sweep(activity_frac, receptors, key, values, dt=0.25, p=None):
+    """
+    cAMP after the incubation for every agonist concentration (activity_frac, length n) and every
+    value of one parameter (key, k values), all other parameters as in p. key is a name in p
+    (e.g. "ac_kcat_per_s"), "receptors" or "incubation_time_min". Same model as camp_cascade,
+    vectorised over the parameter values. Returns an array of shape (k, n), cAMP in nM.
+    """
+    c = dict(CAMP if p is None else p)
+    a1 = np.clip(np.asarray(activity_frac, dtype=float), 0, 1)
+    vals = np.asarray(values, dtype=float)
+    k, n = len(vals), len(a1)
+    a = np.tile(a1, k)
+    col = np.repeat(vals, n)
+    if key == "receptors":
+        receptors = col
+    elif key != "incubation_time_min":
+        c[key] = col
+    c["g_active_per_receptor"] = c["g_activation_rate_per_s"] * c["g_active_lifetime_s"]
+    gs_tot, ac_tot = c["gs_copies_per_cell"], c["ac_copies_per_cell"]
+    y = c["g_active_per_receptor"] * receptors * a / gs_tot
+    g = gs_tot * y / (1 + y)
+    npm = nm_per_molecule(c)
+    gn, an, kd = g * npm, ac_tot * npm, c["gas_ac_kd_nM"]
+    b = gn + an + kd
+    prod_max = (b - np.sqrt(np.maximum(b * b - 4 * gn * an, 0.0))) / 2      # complexes, nM
+    vmax = c["pde_kcat"] * c["pde_copies"] * npm
+    km = c["pde_km_nM"]
+    if key == "incubation_time_min":
+        t_steps = np.rint(vals * 60 / dt).astype(int)
+        out = np.zeros((k, n))
+    else:
+        t_steps = np.array([int(round(c["incubation_time_min"] * 60 / dt))])
+    c_t = np.zeros_like(prod_max)
+    for step in range(1, int(t_steps.max()) + 1):
+        c_t = (c_t + dt * ac_rate(c_t, c) * prod_max) / (1 + dt * (vmax[None, :] / (km[None, :] + c_t[:, None])).sum(axis=1))
+        if key == "incubation_time_min":
+            for i in np.nonzero(t_steps == step)[0]:
+                out[i] = c_t.reshape(k, n)[i]
+    return out if key == "incubation_time_min" else c_t.reshape(k, n)
+
+
 def nm_per_molecule(p=None):
     return 1e9 / (AVOGADRO * (CAMP if p is None else p)["cell_volume_pL"] * 1e-12)
 
