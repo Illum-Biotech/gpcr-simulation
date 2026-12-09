@@ -543,8 +543,8 @@ with tab3:
                                   xaxis=dict(title=f"{label_} ({unit_})", type="log" if key_ == "receptors" else "linear",
                                              gridcolor="#eee", exponentformat="power" if key_ == "receptors" else "none",
                                              tickformat="~s" if key_ != "receptors" else None),
-                                  yaxis=dict(title="EC50 (nM)", type="log", range=[-2, 3], dtick=1, gridcolor="#eee",
-                                             exponentformat="power"))   # 0.01 – 1000 nM on every panel
+                                  yaxis=dict(title="EC50 (nM)", type="log", range=[-3, 3], dtick=1, gridcolor="#eee",
+                                             exponentformat="power"))   # 0.001 – 1000 nM on every panel
                 with cols[i % 3].container(border=True):
                     st.markdown(f"<div class='sec-title'>{label_}</div>", unsafe_allow_html=True)
                     st.plotly_chart(fig, width="stretch", key=f"sens_{key_}")
