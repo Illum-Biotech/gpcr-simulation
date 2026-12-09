@@ -462,7 +462,8 @@ camp_n, camp_max = _norm(camp)
 act_n, act_max = _norm(act)
 box4.markdown("<div class='sec-title'>cAMP cascade, combined</div>"
               f"<div class='sec-sub'>Each line as % of its own maximum: GPCR activation, dotted (max {act_max:.1f} %), active G proteins (max {g_max:,.0f}/cell), "
-              f"G protein / AC complexes (max {c_max:,.0f}/cell), cAMP after {INC:g} min (max {fmt_conc(camp_max)}) · "
+              f"G protein / AC complexes (max {c_max:,.0f}/cell), cAMP after {INC:g} min (max {fmt_conc(camp_max)}), "
+              f"GloSensor-22F, dashed, background-subtracted (max {float(glo.max()):,.3g}-fold over basal) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
 fig4 = go.Figure()
 fig4.add_trace(go.Scatter(x=x, y=act_n, customdata=act, mode="lines", name="GPCR activation",
@@ -473,12 +474,15 @@ for yv, absv, name, col, fmt in [(g_n, g_act, "Active G proteins", CAMP_COLORS["
                                  (camp_n, camp, "cAMP", CAMP_COLORS["camp"], "%{customdata:,.3s} nM")]:
     fig4.add_trace(go.Scatter(x=x, y=yv, customdata=absv, mode="lines", name=name, line=dict(color=col, width=2.5),
                               hovertemplate=f"{name}: %{{y:.1f}} % ({fmt})<extra></extra>"))
+fig4.add_trace(go.Scatter(x=x, y=100 * (glo - glo.min()) / _glo_rng if _glo_rng > 0 else 0 * glo, customdata=glo,
+                          mode="lines", name="GloSensor-22F", line=dict(color="#c2185b", width=2.5, dash="dash"),
+                          hovertemplate="GloSensor-22F: %{y:.1f} % (%{customdata:,.3g}-fold over basal)<extra></extra>"))
 fig4.data = fig4.data[1:] + fig4.data[:1]   # draw the dotted GPCR line on top; legendrank keeps it first in the legend
 fig4.add_vline(**vline)
 if (~camp_steady).any():
     fig4.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), fillcolor="rgba(236,70,71,0.08)", line_width=0)
-fig4.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
-                   margin=MARGIN, xaxis=XAX, legend=LEGEND_BELOW,
+fig4.update_layout(height=460, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
+                   margin=MARGIN | dict(b=70), xaxis=XAX, legend=LEGEND_BELOW | dict(yref="container", y=0.01, yanchor="bottom"),
                    yaxis=dict(title="% of maximum", range=[-2, 102], gridcolor="#eee", automargin=False))
 box4.plotly_chart(fig4, width="stretch")
 
