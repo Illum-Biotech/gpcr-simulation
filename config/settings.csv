@@ -5,8 +5,4 @@ potency_min_nM,0.01,Lowest value of the potency sliders (nM)
 potency_max_nM,1000,Highest value of the potency sliders (nM)
 expression_min,100,Lowest GPCR expression level on the slider (receptors per cell)
 expression_max,1000000,Highest GPCR expression level on the slider (receptors per cell)
-camp_range_min_nM,1,Lowest cAMP concentration on the dynamic-range bar (nM)
-camp_range_max_nM,1000000,Highest cAMP concentration on the dynamic-range bar (nM)
-camp_range_width_decades,2,Width of the cAMP assay dynamic range (orders of magnitude)
 expression_start,1000,GPCR expression when the app opens (receptors per cell)
-camp_range_start_nM,100,Lower end of the cAMP assay dynamic range when the app opens (nM); the upper end is this times 10^camp_range_width_decades

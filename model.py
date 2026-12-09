@@ -210,7 +210,7 @@ def camp_derived(p=None):
 
 def sensor_response(camp_nM, low_nM, high_nM):
     """
-    cAMP assay response (%) as an S-shaped curve in log[cAMP] across the sensor's dynamic range.
+    (Not used in the app at the moment.) cAMP assay response (%) as an S-shaped curve in log[cAMP] across the sensor's dynamic range.
     Inputs: cAMP concentration, lower and upper end of the dynamic range (nM).
     Position in the range on a log scale, clipped to 0–1:
         x = (log[cAMP] − log low) / (log high − log low)

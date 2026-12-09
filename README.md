@@ -10,7 +10,7 @@ all concentrations are in nM. See the docstring at the top of `model.py`.
 ## Changing settings and presets (no code needed)
 Edit the tables in the `config/` folder directly on GitHub (open the file → pencil icon → edit → **Commit changes**).
 The app picks up the change within a minute or two.
-- `config/settings.csv`: concentration axis range, slider ranges, and the start values of GPCR expression and of the cAMP assay dynamic range
+- `config/settings.csv`: concentration axis range, slider ranges, and the start value of GPCR expression
 - `config/assumptions.csv`: cAMP-cascade assumptions (G protein activation, Gαs and AC copy numbers, AC kinetics (kcat, Km for ATP, Ki for cAMP), cellular ATP, cell volume), with sources
 - `config/camp_sliders.csv`: label, unit, min, max and step of each cAMP-cascade slider on the cAMP cascade tab (start values come from `assumptions.csv`)
 - `config/pdes.csv`: one row per cAMP-hydrolysing PDE detected in HEK293T: copy number, kcat, Km, sources

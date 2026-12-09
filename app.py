@@ -42,9 +42,6 @@ def snap_g(grid, v):
 
 
 E_GRID = log_grid(m.CAMP["expression_min"], m.CAMP["expression_max"])
-R_WIDTH = m.CAMP["camp_range_width_decades"]
-R_GRID = log_grid(m.CAMP["camp_range_min_nM"], m.CAMP["camp_range_max_nM"])     # full cAMP axis (log10 nM)
-R_LO_MAX = snap_g(R_GRID, R_GRID[-1] - R_WIDTH)                                  # highest allowed lower end
 
 
 def snap_c(v):
@@ -126,14 +123,11 @@ if ss.get("config_sig") != CONFIG_SIG:
     load_agent()
     ss.conc = snap_c(ss.get("conc", 1.0))
     # start values from settings.csv: used on first visit, and re-applied whenever they are edited
-    start = (m.CAMP["expression_start"], m.CAMP["camp_range_start_nM"])
+    start = m.CAMP["expression_start"]
     if ss.get("start_sig") != start:
         ss.start_sig = start
-        ss.expr = np.log10(start[0])
-        ss.crange_lo = np.log10(start[1])
+        ss.expr = np.log10(start)
     ss.expr = snap_g(E_GRID, min(max(ss.expr, E_GRID[0]), E_GRID[-1]))
-    ss.crange_lo = snap_g(R_GRID, min(max(ss.crange_lo, R_GRID[0]), R_LO_MAX))
-    ss.crange_n = ss.get("crange_n", 0) + 1
 
 # cAMP-cascade sliders: ranges from config/camp_sliders.csv, start values from config/assumptions.csv.
 # A start value is (re)applied on first visit and whenever the CSV value or the slider range changes.
@@ -214,7 +208,7 @@ def gpcr_agent_controls():
 
 
 def camp_controls():
-    """GPCR expression and cAMP assay dynamic range (shown on the cAMP cascade tab)."""
+    """GPCR expression and cascade parameters (left column of the cAMP cascade tab)."""
 
     def fmt_count(v):
         n = float(f"{10 ** v:.2g}")
@@ -222,20 +216,6 @@ def camp_controls():
 
     row("GPCR expression", "receptors / cell").select_slider(
         "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
-
-    # Two linked handles: moving either one shifts the whole window, which always spans
-    # camp_range_width_decades (2 orders of magnitude).
-    def _move_window():
-        new_lo, new_hi = ss[f"crange_w{ss.crange_n}"]
-        old_lo = ss.crange_lo
-        lo_new = new_lo if abs(new_lo - old_lo) > 1e-9 else new_hi - R_WIDTH
-        ss.crange_lo = snap_g(R_GRID, min(max(lo_new, R_GRID[0]), R_LO_MAX))
-        ss.crange_n += 1                           # new widget key: redraw both handles at the new window
-
-    row("Dynamic range", "of cAMP assay").select_slider(
-        "Dynamic range of cAMP", options=R_GRID, key=f"crange_w{ss.crange_n}",
-        value=(ss.crange_lo, snap_g(R_GRID, ss.crange_lo + R_WIDTH)),
-        format_func=fmt_nM, on_change=_move_window, label_visibility="collapsed")
 
     st.markdown("<div class='box-title'>Cascade parameters</div>", unsafe_allow_html=True)
 
@@ -263,20 +243,17 @@ x = np.logspace(lo, hi, 400)
 f = m.distribution(x, apo, eff, pot)
 act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretical maximum
 receptors = 10 ** ss.expr
-range_lo, range_hi = 10 ** ss.crange_lo, 10 ** (ss.crange_lo + R_WIDTH)
 P = dict(m.CAMP)                                # cascade parameters for this run: CSV values + sliders
 P.update({k: float(ss["cp_" + k]) for k in CS_OPTS})
 P["g_active_per_receptor"] = P["g_activation_rate_per_s"] * P["g_active_lifetime_s"]
 INC = P["incubation_time_min"]
 g_act, ac_cplx, camp, camp_steady = m.camp_cascade(act / 100, receptors, p=P)
-camp_resp = m.sensor_response(camp, range_lo, range_hi)  # cAMP assay response (%)
 
 c_sel = 10 ** ss.conc
 f_sel = m.distribution(c_sel, apo, eff, pot)[0]
 act_sel = 100 * m.activity(f_sel, a2)
 _g, _c, _camp, _st = m.camp_cascade([act_sel / 100], receptors, p=P)
 g_sel, ac_sel, camp_sel, steady_sel = float(_g[0]), float(_c[0]), float(_camp[0]), bool(_st[0])
-camp_resp_sel = float(m.sensor_response(camp_sel, range_lo, range_hi))
 
 # ---------------------------------------------------------------- layout
 FONT = dict(family="Source Sans Pro, sans-serif", size=14, color="#333")
@@ -300,7 +277,7 @@ left2, main2 = tab2.columns([1, 3], gap="medium")
 with left1.container(key="ctl_overview"):
     gpcr_agent_controls()
 with left2.container(key="ctl_camp"):
-    st.markdown("<div class='box-title'>cAMP response</div>", unsafe_allow_html=True)
+    st.markdown("<div class='box-title'>Receptor</div>", unsafe_allow_html=True)
     camp_controls()
     st.markdown(f"<div class='note'>Agonist concentration ({fmt_conc(c_sel)}) is set on the Overview tab.</div>",
                 unsafe_allow_html=True)
@@ -327,15 +304,12 @@ with main1.container(border=True):
     with col2:
         e_act = m.ec50(x, act)
         e_prod = m.ec50(x, camp)                  # cAMP produced (concentration after incubation)
-        e_camp = m.ec50(x, camp_resp)             # cAMP assay signal
         html = card("Total response, GPCR activation", f"{act_sel:.1f} %", sub="% of theoretical maximum",
                     delta=f"{act_sel - apo_act:+.1f} vs APO")
         html += card("EC50, GPCR activation", f"{e_act:.3g} nM" if e_act else "–",
                      sub=None if e_act else "none or biphasic")
         html += card("EC50, cAMP production", f"{e_prod:.3g} nM" if e_prod else "–",
                      sub="of the cAMP concentration curve" if e_prod else "flat or biphasic")
-        html += card("EC50, cAMP assay response", f"{e_camp:.3g} nM" if e_camp else "–",
-                     sub=f"assay range {fmt_nM(ss.crange_lo)} – {fmt_nM(ss.crange_lo + R_WIDTH)}" if e_camp else "flat or biphasic")
         html += card("cAMP concentration", fmt_conc(camp_sel, 3),
                      sub=f"after {INC:g} min, steady state" if steady_sel else f"⚠ after {INC:g} min, no steady state")
         st.markdown(html, unsafe_allow_html=True)
@@ -383,9 +357,6 @@ fig2.add_trace(go.Scatter(x=x, y=contrib_s3, mode="lines", name="Contribution of
 fig2.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Total response",
                           line=dict(color="#000000", width=2.5),
                           hovertemplate="total: %{y:.2f} %<extra></extra>"))
-fig2.add_trace(go.Scatter(x=x, y=camp_resp, mode="lines", name="cAMP response (assay signal)",
-                          line=dict(color=CAMP_COLORS["camp"], width=2.5),
-                          hovertemplate="cAMP response: %{y:.1f} %<extra></extra>"))
 fig2.add_vline(**vline)
 fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
                    margin=MARGIN, xaxis=XAX,
@@ -472,7 +443,7 @@ def cascade_svg():
         if label:
             out.append(f"<text x='{(x1 + x2) / 2}' y='{min(y1, y2) - 8}' text-anchor='middle' font-size='12' fill='#777'>{esc(label)}</text>")
     W, H, Y, BH = 1200, 520, 6, 210
-    bw, xs = 196, [10, 258, 506, 754, 1002]
+    bw, xs = 250, [10, 320, 630, 940]
     rstar = receptors * act_sel / 100
     box(xs[0], Y, bw, BH, "#333", "Receptor", [
         f"{receptors:,.0f} per cell", f"agonist {fmt_conc(c_sel)}", "activity from the state model"],
@@ -490,13 +461,10 @@ def cascade_svg():
         f"AC kcat {c['ac_kcat_per_s']:g}/s", f"Km(ATP) {fmt_conc(1000 * c['ac_km_atp_uM'], 3)}", f"ATP {fmt_conc(1000 * c['atp_uM'])}, Ki(cAMP) {fmt_conc(1000 * c['ac_ki_camp_uM'])}", f"→ {d['ac_rate0']:.1f} cAMP/s per complex",
         f"incubation {INC:g} min"],
         [f"{fmt_conc(camp_sel)}" + ("" if steady_sel else " (rising)"), f"{ac_sel * float(m.ac_rate(camp_sel, P)) * npm:,.0f} nM/s made"])
-    box(xs[4], Y, bw, BH, "#b8860b", "cAMP assay", [
-        f"range {fmt_conc(range_lo)} – {fmt_conc(range_hi)}", "0 % below, 100 % above", "smooth step in log[cAMP]"],
-        [f"response {camp_resp_sel:.0f} %"])
-    for i in range(4):
+    for i in range(3):
         arrow(xs[i] + bw + 2, Y + BH / 2, xs[i + 1] - 4, Y + BH / 2)
     # PDEs
-    px, py, pw = xs[2], Y + BH + 70, xs[4] + bw - xs[2]
+    px, py, pw = xs[1], Y + BH + 70, xs[3] + bw - xs[1]
     rows = list(zip(c["pde_names"], c["pde_copies"], c["pde_kcat"], c["pde_km_nM"]))
     ph = 60 + 20 * ((len(rows) + 1) // 2)
     out.append(f"<rect x='{px}' y='{py}' width='{pw}' height='{ph}' rx='10' fill='white' stroke='#c0392b' stroke-width='2.5'/>")
@@ -510,13 +478,15 @@ def cascade_svg():
                    f"  {cp:,.0f}/cell · kcat {kc:g}/s · Km {km / 1000:g} µM</text>")
     out.append(f"<text x='{px + 12}' y='{py + ph - 10}' font-size='14' font-weight='700' fill='#c0392b'>now hydrolysing {hy:,.0f} nM/s</text>")
     arrow(xs[3] + bw / 2, Y + BH + 2, xs[3] + bw / 2, py - 4)
-    out.append(f"<text x='{xs[3] + bw / 2 + 8}' y='{Y + BH + 40}' font-size='12' fill='#777'>hydrolysis (Michaelis–Menten per PDE)</text>")
+    out.append(f"<text x='{xs[3] + bw / 2 - 8}' y='{Y + BH + 40}' text-anchor='end' font-size='12' fill='#777'>hydrolysis (Michaelis–Menten per PDE)</text>")
     # footer
     fy = py + ph + 34
     out.append(f"<text x='10' y='{fy}' font-size='12' fill='#777'>Per HEK293T cell, volume {c['cell_volume_pL']:g} pL "
                f"(1 molecule/cell = {npm * 1000:.2f} pM). Copy numbers: OpenCell (Cho et al., Science 2022). "
-               f"Bold values: at the selected agonist concentration. Parameters: sliders on this tab, config/assumptions.csv, config/pdes.csv.</text>")
-    H = fy + 14
+               f"Bold values: at the selected agonist concentration.</text>")
+    out.append(f"<text x='10' y='{fy + 18}' font-size='12' fill='#777'>Parameters: sliders on this tab "
+               f"(start values in config/assumptions.csv), PDEs in config/pdes.csv.</text>")
+    H = fy + 32
     return (f"<svg viewBox='0 0 {W} {H}' width='100%' xmlns='http://www.w3.org/2000/svg' "
             f"style='font-family: \"Source Sans Pro\", Helvetica, Arial, sans-serif'><defs><marker id='ah' markerWidth='10' markerHeight='10' refX='9' refY='5' "
             f"orient='auto'><path d='M0,0 L10,5 L0,10 z' fill='#555'/></marker></defs>" + "".join(out) + "</svg>")
@@ -538,7 +508,6 @@ with st.expander("Data table"):
     df["Active G proteins (per cell)"] = g_t
     df["G protein / AC complexes (per cell)"] = ac_t
     df["cAMP (nM)"] = camp_t
-    df["cAMP response (%)"] = m.sensor_response(camp_t, range_lo, range_hi)
     st.dataframe(df, width="stretch", hide_index=True)
     st.download_button("Download CSV", df.to_csv(index=False), "gpcr_simulation.csv", "text/csv")
 
@@ -563,7 +532,6 @@ with st.expander("Model and assumptions"):
         f"maximal hydrolysis {d['vmax_nM_s']:,.0f} nM/s (cAMP half-life at low cAMP {d['half_life_s']:.1f} s); "
         f"AC turnover {d['ac_rate0']:.0f} cAMP/s per Gαs / AC complex at zero cAMP (falls as cAMP builds up); "
         f"maximal cAMP production with all AC engaged {d['pmax_nM_s']:,.0f} nM/s.")
-    st.markdown("**cAMP assay response**\n" + m.sensor_response.__doc__.split("\n", 2)[2].replace("    ", ""))
     st.markdown("**PDEs used** (edit `config/pdes.csv`):")
     st.dataframe(pd.read_csv(m.CONFIG / "pdes.csv"), hide_index=True, width="stretch")
     st.markdown("**Source of protein copy numbers.** Gαs, adenylyl cyclase (AC3 + AC6 + AC9) and "
