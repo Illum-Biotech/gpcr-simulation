@@ -268,8 +268,8 @@ EFFECT_NM = 1000 * P["camp_effect_threshold_uM"]   # cAMP level where the biolog
 _eff = camp >= EFFECT_NM
 EFFECT_X0 = float(x[_eff].min()) if _eff.any() else None   # lowest agonist concentration reaching it
 EFFECT_FILL = "rgba(236,70,71,0.10)"
-EFFECT_NAME = (f"cAMP ≥ {fmt_conc(EFFECT_NM)} (biological effect) from {fmt_conc(EFFECT_X0)} agonist" if EFFECT_X0
-               else f"cAMP ≥ {fmt_conc(EFFECT_NM)} (biological effect): not reached")
+EFFECT_NAME = (f"cAMP ≥ {fmt_conc(EFFECT_NM)} (effect) from {fmt_conc(EFFECT_X0)} agonist" if EFFECT_X0
+               else f"cAMP ≥ {fmt_conc(EFFECT_NM)} (effect): not reached")
 
 
 def add_effect_zone(fig, rows=(None,), layer="below"):
@@ -401,11 +401,12 @@ fig2.add_trace(go.Scatter(x=x, y=100 * (glo - glo.min()) / _glo_rng if _glo_rng 
                           hovertemplate="GloSensor-22F: %{y:.1f} % of max (%{customdata:,.3g}-fold)<extra></extra>"))
 add_effect_zone(fig2, layer="above")   # drawn over the S2/S3 fills, light enough to keep them visible
 fig2.add_vline(**vline)
-fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
-                   margin=MARGIN, xaxis=XAX,
+fig2.update_layout(height=490, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
+                   margin=MARGIN | dict(b=130), xaxis=XAX,   # room below the axis title for up to three legend rows
                    yaxis=dict(title="Response (% of theoretical maximum)", range=[-2, 102], gridcolor="#eee",
                               automargin=False),
-                   legend={**LEGEND_BELOW, "traceorder": "normal"})
+                   legend={**LEGEND_BELOW, "traceorder": "normal", "yref": "container", "y": 0.01, "yanchor": "bottom",
+                           "entrywidth": 0.5, "entrywidthmode": "fraction"})   # two entries per row, three rows
 box2.plotly_chart(fig2, width="stretch")
 
 box5 = main2.container(border=True)   # order on the cAMP tab: scheme, combined, absolute values
