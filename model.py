@@ -289,7 +289,8 @@ def distribution(conc, apo, eff, pot):
     """
     conc: scalar or array of agonist concentrations (nM)
     apo:  4 fractions (sum 1) for S0..S3 without agonist
-    eff:  3 efficacies (0..1), position of each step in agonist-bound receptor
+    eff:  3 efficacies (0..1). At saturating agonist, efficacy i is the ratio S_i / S_(i-1):
+          efficacy 1 = 50 % gives S1 = 0.5 x S0; efficacy 2 = 50 % then gives S2 = 0.5 x S1 = 0.25 x S0.
     pot:  3 potencies K_i (nM), observed dissociation constants
     Returns array of shape (len(conc), 4) with equilibrium state fractions.
     """
@@ -299,7 +300,8 @@ def distribution(conc, apo, eff, pot):
     p_apo = np.where(pair > 0, apo[1:] / np.where(pair > 0, pair, 1), 0.0)
     eff = np.asarray(eff, dtype=float)
     theta = c[:, None] / (c[:, None] + np.asarray(pot, dtype=float)[None, :])
-    p = (1 - theta) * p_apo[None, :] + theta * eff[None, :]
+    p_eff = eff / (1 + eff)                       # step probability whose odds p/(1-p) equal the efficacy ratio
+    p = (1 - theta) * p_apo[None, :] + theta * p_eff[None, :]
     p = np.clip(p, P_EPS, 1 - P_EPS)
     logw = np.concatenate([np.zeros((c.size, 1)), np.cumsum(np.log(p / (1 - p)), axis=1)], axis=1)
     logw -= logw.max(axis=1, keepdims=True)
