@@ -570,18 +570,21 @@ box5.markdown(f"<img src='data:image/svg+xml;base64,{_svg}' style='width:100%' a
 # ---------------------------------------------------------------- sensitivity tab
 @st.cache_data(show_spinner=False, max_entries=64)
 def sensitivity(params, act_curve, receptors_now, key, values):
-    """EC50 (nM) of the cAMP concentration curve for each value of one parameter, all others fixed."""
+    """EC50s (nM) of the cAMP concentration curve and of the GloSensor-22F signal for each value of one
+    parameter, all others fixed. Returns (cAMP EC50s, GloSensor EC50s)."""
     xs_ = np.logspace(lo, hi, len(act_curve))
     p_ = {k_: (np.asarray(v_, dtype=float) if isinstance(v_, tuple) else v_) for k_, v_ in params}
     camp_k = m.camp_sweep(np.asarray(act_curve), receptors_now, key, values, p=p_)
-    return [m.ec50(xs_, row_) for row_ in camp_k]
+    return ([m.ec50(xs_, row_) for row_ in camp_k],
+            [m.ec50(xs_, m.glosensor(row_, p_)) for row_ in camp_k])
 
 
 SENS_N = 120                                     # agonist concentrations per curve (sensitivity tab)
 with tab3:
-    st.markdown("<div class='sec-sub'>EC50 of GPCR activation and of cAMP production as each parameter is varied over "
+    st.markdown("<div class='sec-sub'>EC50 of GPCR activation, of cAMP production and of the GloSensor-22F signal as each parameter is varied over "
                 "the range of its slider on the cAMP cascade tab, all other parameters at their current values "
-                "(dotted line). GPCR activation does not depend on the cascade parameters, so its EC50 is flat.</div>",
+                "(dotted line). GPCR activation does not depend on the cascade parameters, so its EC50 is flat. "
+                "GloSensor-22F: apparent EC50 of the simulated luminescence (sensor EC50 and range in config/assumptions.csv).</div>",
                 unsafe_allow_html=True)
     if tab3.open:
         xs_s = np.logspace(lo, hi, SENS_N)
@@ -590,14 +593,15 @@ with tab3:
         params_key = tuple(sorted((k_, v_) for k_, v_ in P.items() if np.isscalar(v_) and not isinstance(v_, str)))
         params_key += tuple((k_, tuple(np.atleast_1d(P[k_]).tolist())) for k_ in ("pde_copies", "pde_kcat", "pde_km_nM"))
         panels = [("receptors", "GPCR expression", "receptors / cell", [10 ** v for v in E_GRID[::max(1, len(E_GRID) // 16)]], receptors)]
-        for r in CS.itertuples():
+        top_row = ["gs_copies_per_cell", "ac_copies_per_cell"]   # first row: GPCR, Gαs, AC expression
+        for r in sorted(CS.itertuples(), key=lambda r_: (top_row.index(r_.assumption) if r_.assumption in top_row else 99)):
             opts = CS_OPTS[r.assumption]
             vals = list(np.linspace(opts[0], opts[-1], min(len(opts), 16)))
             panels.append((r.assumption, r.label, r.unit, vals, P[r.assumption]))
         cols = st.columns(3, gap="medium")
         with st.spinner("Computing EC50 sweeps …"):
             for i, (key_, label_, unit_, vals_, now_) in enumerate(panels):
-                e_camp_s = sensitivity(params_key, tuple(np.round(act_s, 12)), receptors, key_, tuple(vals_))
+                e_camp_s, e_glo_s = sensitivity(params_key, tuple(np.round(act_s, 12)), receptors, key_, tuple(vals_))
                 fig = go.Figure()
                 fig.add_trace(go.Scatter(x=vals_, y=[e_act_s] * len(vals_), mode="lines", name="EC50, GPCR activation",
                                          line=dict(color="#000", width=2, dash="dash"),
@@ -605,6 +609,10 @@ with tab3:
                 fig.add_trace(go.Scatter(x=vals_, y=[v if v else None for v in e_camp_s], mode="lines+markers",
                                          name="EC50, cAMP production", line=dict(color=CAMP_COLORS["camp"], width=2.5),
                                          marker=dict(size=5), hovertemplate="cAMP production: %{y:.3g} nM<extra></extra>"))
+                fig.add_trace(go.Scatter(x=vals_, y=[v if v else None for v in e_glo_s], mode="lines+markers",
+                                         name="EC50, GloSensor-22F (apparent)",
+                                         line=dict(color="#c2185b", width=2, dash="dash"), marker=dict(size=4),
+                                         hovertemplate="GloSensor-22F: %{y:.3g} nM<extra></extra>"))
                 fig.add_vline(x=now_, line=dict(color="#888", dash="dot", width=1.2))
                 fig.update_layout(height=300, plot_bgcolor="white", paper_bgcolor="white", font=dict(FONT, size=12),
                                   margin=dict(l=60, r=15, t=20, b=10), showlegend=True, hovermode="x unified",
