@@ -538,12 +538,13 @@ with tab3:
                                          marker=dict(size=5), hovertemplate="cAMP production: %{y:.3g} nM<extra></extra>"))
                 fig.add_vline(x=now_, line=dict(color="#888", dash="dot", width=1.2))
                 fig.update_layout(height=300, plot_bgcolor="white", paper_bgcolor="white", font=dict(FONT, size=12),
-                                  margin=dict(l=60, r=15, t=10, b=10), showlegend=(i == 0), hovermode="x unified",
+                                  margin=dict(l=60, r=15, t=20, b=10), showlegend=(i == 0), hovermode="x unified",
                                   legend=dict(orientation="h", x=0, y=1.12, yanchor="bottom", font=dict(size=11)),
                                   xaxis=dict(title=f"{label_} ({unit_})", type="log" if key_ == "receptors" else "linear",
                                              gridcolor="#eee", exponentformat="power" if key_ == "receptors" else "none",
                                              tickformat="~s" if key_ != "receptors" else None),
-                                  yaxis=dict(title="EC50 (nM)", type="log", gridcolor="#eee", exponentformat="power"))
+                                  yaxis=dict(title="EC50 (nM)", type="log", range=[-2, 3], dtick=1, gridcolor="#eee",
+                                             exponentformat="power"))   # 0.01 – 1000 nM on every panel
                 with cols[i % 3].container(border=True):
                     st.markdown(f"<div class='sec-title'>{label_}</div>", unsafe_allow_html=True)
                     st.plotly_chart(fig, width="stretch", key=f"sens_{key_}")
