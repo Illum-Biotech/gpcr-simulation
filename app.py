@@ -128,6 +128,11 @@ if ss.get("config_sig") != CONFIG_SIG:
         ss.start_sig = start
         ss.expr = np.log10(start)
     ss.expr = snap_g(E_GRID, min(max(ss.expr, E_GRID[0]), E_GRID[-1]))
+ss.expr_t1 = ss.expr   # GPCR expression slider on tab 1 mirrors the one on the cAMP tab (key "expr")
+
+
+def _expr_from_t1():
+    ss.expr = ss.expr_t1
 
 # cAMP-cascade sliders: ranges from config/camp_sliders.csv, start values from config/assumptions.csv.
 # A start value is (re)applied on first visit and whenever the CSV value or the slider range changes.
@@ -173,6 +178,11 @@ def fmt_conc(nm, sig=2):
     return f"{nm:g} nM"
 
 
+def fmt_count(v):
+    n = float(f"{10 ** v:.2g}")
+    return f"{n / 1e6:g} M" if n >= 1e6 else (f"{n / 1e3:g} k" if n >= 1e3 else f"{n:g}")
+
+
 def gpcr_agent_controls():
     """GPCR and Agent controls (left column of the Overview tab)."""
     st.markdown("<div class='box-title'>1 · GPCR</div>", unsafe_allow_html=True)
@@ -193,6 +203,9 @@ def gpcr_agent_controls():
     st.markdown(f"<div class='apo-box' title='% of theoretical maximum (all receptors in S3)'>"
                 f"<span>APO intrinsic activity</span><span class='apo-val'>{apo_act:.3g} %</span></div>",
                 unsafe_allow_html=True)
+    row("GPCR expression", "receptors / cell").select_slider(
+        "GPCR expression (tab 1)", options=E_GRID, key="expr_t1", format_func=fmt_count,
+        on_change=_expr_from_t1, label_visibility="collapsed")
 
     st.markdown("<div class='box-title'>2 · Agent</div>", unsafe_allow_html=True)
     row("Ligand").selectbox("Ligand", list(m.AGENT_PRESETS), key="agent_preset", on_change=load_agent,
@@ -209,11 +222,6 @@ def gpcr_agent_controls():
 
 def camp_controls():
     """GPCR expression and cascade parameters (left column of the cAMP cascade tab)."""
-
-    def fmt_count(v):
-        n = float(f"{10 ** v:.2g}")
-        return f"{n / 1e6:g} M" if n >= 1e6 else (f"{n / 1e3:g} k" if n >= 1e3 else f"{n:g}")
-
     st.markdown("<div class='box-title'>Cascade parameters</div>", unsafe_allow_html=True)
 
     def _reset_params():
