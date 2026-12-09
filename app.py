@@ -57,7 +57,7 @@ def snap(v):
 st.markdown("""
 <style>
 /* ---------- general ---------- */
-.block-container { padding-top: 2.2rem; padding-bottom: 2rem; max-width: 1500px; }
+.block-container { padding-top: 2.2rem; padding-bottom: 2rem; max-width: 1900px; }
 h1.app-title { font-size: 2.1rem; font-weight: 700; margin: 0 0 0.1rem; padding: 0; color: #191919; }
 .app-sub { color: #666; font-size: 0.95rem; margin-bottom: 1.2rem; }
 .sec-title { font-size: 1.15rem; font-weight: 650; color: #191919; margin: 0 0 0.2rem; }
@@ -71,24 +71,21 @@ h1.app-title { font-size: 2.1rem; font-weight: 700; margin: 0 0 0.1rem; padding:
 .card .v small { font-size: 0.85rem; font-weight: 500; color: #0a8a2a; margin-left: 0.3rem; }
 .hint { font-size: 0.8rem; color: #888; margin-top: -0.2rem; }
 
-/* ---------- sidebar ---------- */
-section[data-testid="stSidebar"] { width: 25vw !important; min-width: 25vw !important; }
-section[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: 0; }
-section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] { height: 1.2rem; padding: 0.2rem 1rem; }
-section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] { padding-top: 0; padding-bottom: 0.5rem; }
-section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.25rem; }
-section[data-testid="stSidebar"] [data-testid="stSliderTickBar"] { display: none; }
-section[data-testid="stSidebar"] .stSlider { padding-top: 0.6rem; }
-section[data-testid="stSidebar"] .lbl { font-size: 1.275rem; line-height: 1.1; color: #191919; }
-section[data-testid="stSidebar"] .lbl .sub { font-size: 1.0rem; color: #777; }
-section[data-testid="stSidebar"] .note { font-size: 0.85rem; color: #555; line-height: 1.3; margin: 0.35rem 0 0.35rem; }
-section[data-testid="stSidebar"] .box-title { font-weight: 700; font-size: 1.15rem; margin: 0.6rem 0 0.6rem;
+/* ---------- left control column in each tab ---------- */
+[class*="st-key-ctl"] { background: #f5f5f2; border-radius: 0.7rem; padding: 0.4rem 1rem 0.8rem; }
+[class*="st-key-ctl"] [data-testid="stVerticalBlock"] { gap: 0.25rem; }
+[class*="st-key-ctl"] [data-testid="stSliderTickBar"] { display: none; }
+[class*="st-key-ctl"] .stSlider { padding-top: 0.6rem; }
+[class*="st-key-ctl"] .lbl { font-size: 1.275rem; line-height: 1.1; color: #191919; }
+[class*="st-key-ctl"] .lbl .sub { font-size: 1.0rem; color: #777; }
+[class*="st-key-ctl"] .note { font-size: 0.85rem; color: #555; line-height: 1.3; margin: 0.35rem 0 0.35rem; }
+[class*="st-key-ctl"] .box-title { font-weight: 700; font-size: 1.15rem; margin: 0.6rem 0 0.6rem;
     border-bottom: 2px solid #257de0; padding-bottom: 0.15rem; color: #191919; }
-section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { margin-bottom: 0; }
-section[data-testid="stSidebar"] .apo-box { display: flex; justify-content: space-between; align-items: center;
+[class*="st-key-ctl"] [data-testid="stMarkdownContainer"] p { margin-bottom: 0; }
+[class*="st-key-ctl"] .apo-box { display: flex; justify-content: space-between; align-items: center;
     border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.4rem 0.8rem; margin: 0.6rem 0 0.9rem; background: #fff;
     font-size: 1rem; }
-section[data-testid="stSidebar"] .apo-val { font-size: 1.6rem; font-weight: 650; }
+[class*="st-key-ctl"] .apo-val { font-size: 1.6rem; font-weight: 650; }
 </style>""", unsafe_allow_html=True)
 
 
@@ -138,9 +135,9 @@ if ss.get("config_sig") != CONFIG_SIG:
     ss.crange_lo = snap_g(R_GRID, min(max(ss.crange_lo, R_GRID[0]), R_LO_MAX))
     ss.crange_n = ss.get("crange_n", 0) + 1
 
-# ---------------------------------------------------------------- sidebar
+# ---------------------------------------------------------------- controls
 def row(label, sub=None, ratio=(2, 3)):
-    """One compact sidebar row: description on the left, control on the right."""
+    """One compact control row: description on the left, control on the right."""
     c1, c2 = st.columns(ratio, vertical_alignment="center", gap="small")
     sub_html = f"<br><span class='sub'>{sub}</span>" if sub else ""
     c1.markdown(f"<div class='lbl'>{label}{sub_html}</div>", unsafe_allow_html=True)
@@ -161,7 +158,8 @@ def fmt_conc(nm, sig=2):
     return f"{nm:g} nM"
 
 
-with st.sidebar:
+def gpcr_agent_controls():
+    """GPCR and Agent controls (left column of the Overview tab)."""
     st.markdown("<div class='box-title'>1 · GPCR</div>", unsafe_allow_html=True)
     row("GPCR").selectbox("GPCR", list(m.APO_PRESETS), key="apo_preset", on_change=load_apo,
                           label_visibility="collapsed")
@@ -175,9 +173,6 @@ with st.sidebar:
     row("S2 activity", "% of S3").slider("S2 activity", 0.0, 100.0, step=1.0, key="a2", format="%.0f %%",
                                          label_visibility="collapsed")
 
-    apo = m.apo_from_sliders(ss.s0, ss.s1r, ss.s2r)
-    a2 = ss.a2 / 100.0
-    apo_act = 100 * m.activity(apo, a2)
     dist = ", ".join(f"{s_}: {100 * v:.3g} %" for s_, v in zip(m.STATES, apo))
     st.markdown(f"<div class='note'>State distribution (APO): {dist}.</div>", unsafe_allow_html=True)
     st.markdown(f"<div class='apo-box' title='% of theoretical maximum (all receptors in S3)'>"
@@ -204,10 +199,8 @@ def camp_controls():
         n = float(f"{10 ** v:.2g}")
         return f"{n / 1e6:g} M" if n >= 1e6 else (f"{n / 1e3:g} k" if n >= 1e3 else f"{n:g}")
 
-    col_a, col_b = st.columns(2, gap="large")
-    with col_a:
-        row("GPCR expression", "receptors / cell").select_slider(
-            "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
+    row("GPCR expression", "receptors / cell").select_slider(
+        "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
 
     # Two linked handles: moving either one shifts the whole window, which always spans
     # camp_range_width_decades (2 orders of magnitude).
@@ -218,14 +211,16 @@ def camp_controls():
         ss.crange_lo = snap_g(R_GRID, min(max(lo_new, R_GRID[0]), R_LO_MAX))
         ss.crange_n += 1                           # new widget key: redraw both handles at the new window
 
-    with col_b:
-        row("Dynamic range", "of cAMP assay").select_slider(
-            "Dynamic range of cAMP", options=R_GRID, key=f"crange_w{ss.crange_n}",
-            value=(ss.crange_lo, snap_g(R_GRID, ss.crange_lo + R_WIDTH)),
-            format_func=fmt_nM, on_change=_move_window, label_visibility="collapsed")
+    row("Dynamic range", "of cAMP assay").select_slider(
+        "Dynamic range of cAMP", options=R_GRID, key=f"crange_w{ss.crange_n}",
+        value=(ss.crange_lo, snap_g(R_GRID, ss.crange_lo + R_WIDTH)),
+        format_func=fmt_nM, on_change=_move_window, label_visibility="collapsed")
 
 
 # ---------------------------------------------------------------- compute
+apo = m.apo_from_sliders(ss.s0, ss.s1r, ss.s2r)
+a2 = ss.a2 / 100.0
+apo_act = 100 * m.activity(apo, a2)
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
 pot = 10 ** np.array([ss.p1, ss.p2, ss.p3])
 
@@ -263,8 +258,17 @@ st.markdown("<h1 class='app-title'>GPCR agonist simulation</h1>"
             unsafe_allow_html=True)
 
 tab1, tab2 = st.tabs(["Overview of GPCR/Agent", "cAMP cascade"])
+left1, main1 = tab1.columns([1, 3], gap="medium")
+left2, main2 = tab2.columns([1, 3], gap="medium")
+with left1.container(key="ctl_overview"):
+    gpcr_agent_controls()
+with left2.container(key="ctl_camp"):
+    st.markdown("<div class='box-title'>cAMP response</div>", unsafe_allow_html=True)
+    camp_controls()
+    st.markdown(f"<div class='note'>Agonist concentration ({fmt_conc(c_sel)}) is set on the Overview tab.</div>",
+                unsafe_allow_html=True)
 
-with tab1.container(border=True):
+with main1.container(border=True):
     st.select_slider("Agonist concentration", options=C_GRID, key="conc", format_func=fmt_nM)
     col1, col2 = st.columns([5, 3], gap="large")
     with col1:
@@ -303,7 +307,7 @@ XAX = dict(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gr
 LEGEND_BELOW = dict(orientation="h", x=0.5, xanchor="center", y=-0.22, yanchor="top", font=dict(size=13))
 vline = dict(x=c_sel, line=dict(color="#888", dash="dot", width=1.2))
 
-box1 = tab1.container(border=True)
+box1 = main1.container(border=True)
 box1.markdown("<div class='sec-title'>State distribution vs agonist concentration</div>", unsafe_allow_html=True)
 fig1 = go.Figure()
 for i, s in enumerate(m.STATES):
@@ -316,7 +320,7 @@ fig1.update_layout(height=400, plot_bgcolor="white", paper_bgcolor="white", font
                    legend=LEGEND_BELOW)
 box1.plotly_chart(fig1, width="stretch")
 
-box2 = tab1.container(border=True)
+box2 = main1.container(border=True)
 box2.markdown("<div class='sec-title'>Concentration–response</div>"
               "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3</div>",
               unsafe_allow_html=True)
@@ -350,12 +354,7 @@ fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font
                    legend={**LEGEND_BELOW, "traceorder": "normal"})
 box2.plotly_chart(fig2, width="stretch")
 
-with tab2.container(border=True):
-    st.markdown(f"<div class='sec-title'>cAMP response</div><div class='sec-sub'>Values at the selected agonist "
-                f"concentration ({fmt_conc(c_sel)}) are set on the Overview tab.</div>", unsafe_allow_html=True)
-    camp_controls()
-
-box3 = tab2.container(border=True)
+box3 = main2.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade</div>"
               f"<div class='sec-sub'>Per cell, for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
@@ -383,7 +382,7 @@ if (~camp_steady).any():
                  f"after {INC:g} min is shown and would keep rising.")
 
 # Same cascade in one chart: G proteins and complexes as % of their totals (left), cAMP in nM (right)
-box4 = tab2.container(border=True)
+box4 = main2.container(border=True)
 box4.markdown("<div class='sec-title'>cAMP cascade, combined</div>"
               f"<div class='sec-sub'>Active G proteins as % of all Gαs ({m.CAMP['gs_copies_per_cell']:,.0f}/cell), "
               f"G protein / AC complexes as % of all AC ({m.CAMP['ac_copies_per_cell']:,.0f}/cell), "
@@ -478,7 +477,7 @@ def cascade_svg():
             f"orient='auto'><path d='M0,0 L10,5 L0,10 z' fill='#555'/></marker></defs>" + "".join(out) + "</svg>")
 
 
-box5 = tab2.container(border=True)
+box5 = main2.container(border=True)
 box5.markdown(f"<div class='sec-title'>cAMP cascade: scheme and assumptions</div>"
               f"<div class='sec-sub'>At {fmt_conc(c_sel)} agonist · {receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
 _svg = base64.b64encode(cascade_svg().encode()).decode()
