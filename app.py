@@ -196,14 +196,19 @@ with st.sidebar:
             f"Potency {i}", options=P_GRID, key=k, format_func=fmt_nM,
             on_change=order_potency, args=(k,), label_visibility="collapsed")
 
-    st.markdown("<div class='box-title'>3 · cAMP response</div>", unsafe_allow_html=True)
+
+def camp_controls():
+    """GPCR expression and cAMP assay dynamic range (shown on the cAMP cascade tab)."""
 
     def fmt_count(v):
         n = float(f"{10 ** v:.2g}")
         return f"{n / 1e6:g} M" if n >= 1e6 else (f"{n / 1e3:g} k" if n >= 1e3 else f"{n:g}")
 
-    row("GPCR expression", "receptors / cell").select_slider(
-        "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
+    col_a, col_b = st.columns(2, gap="large")
+    with col_a:
+        row("GPCR expression", "receptors / cell").select_slider(
+            "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
+
     # Two linked handles: moving either one shifts the whole window, which always spans
     # camp_range_width_decades (2 orders of magnitude).
     def _move_window():
@@ -213,10 +218,12 @@ with st.sidebar:
         ss.crange_lo = snap_g(R_GRID, min(max(lo_new, R_GRID[0]), R_LO_MAX))
         ss.crange_n += 1                           # new widget key: redraw both handles at the new window
 
-    row("Dynamic range", "of cAMP assay").select_slider(
-        "Dynamic range of cAMP", options=R_GRID, key=f"crange_w{ss.crange_n}",
-        value=(ss.crange_lo, snap_g(R_GRID, ss.crange_lo + R_WIDTH)),
-        format_func=fmt_nM, on_change=_move_window, label_visibility="collapsed")
+    with col_b:
+        row("Dynamic range", "of cAMP assay").select_slider(
+            "Dynamic range of cAMP", options=R_GRID, key=f"crange_w{ss.crange_n}",
+            value=(ss.crange_lo, snap_g(R_GRID, ss.crange_lo + R_WIDTH)),
+            format_func=fmt_nM, on_change=_move_window, label_visibility="collapsed")
+
 
 # ---------------------------------------------------------------- compute
 eff = np.array([ss.e1, ss.e2, ss.e3]) / 100.0
@@ -255,7 +262,9 @@ st.markdown("<h1 class='app-title'>GPCR agonist simulation</h1>"
             "states S0–S3. Agonist in large excess over receptor; concentrations in nM.</div>",
             unsafe_allow_html=True)
 
-with st.container(border=True):
+tab1, tab2 = st.tabs(["Overview of GPCR/Agent", "cAMP cascade"])
+
+with tab1.container(border=True):
     st.select_slider("Agonist concentration", options=C_GRID, key="conc", format_func=fmt_nM)
     col1, col2 = st.columns([5, 3], gap="large")
     with col1:
@@ -294,7 +303,7 @@ XAX = dict(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gr
 LEGEND_BELOW = dict(orientation="h", x=0.5, xanchor="center", y=-0.22, yanchor="top", font=dict(size=13))
 vline = dict(x=c_sel, line=dict(color="#888", dash="dot", width=1.2))
 
-box1 = st.container(border=True)
+box1 = tab1.container(border=True)
 box1.markdown("<div class='sec-title'>State distribution vs agonist concentration</div>", unsafe_allow_html=True)
 fig1 = go.Figure()
 for i, s in enumerate(m.STATES):
@@ -307,7 +316,7 @@ fig1.update_layout(height=400, plot_bgcolor="white", paper_bgcolor="white", font
                    legend=LEGEND_BELOW)
 box1.plotly_chart(fig1, width="stretch")
 
-box2 = st.container(border=True)
+box2 = tab1.container(border=True)
 box2.markdown("<div class='sec-title'>Concentration–response</div>"
               "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3</div>",
               unsafe_allow_html=True)
@@ -341,7 +350,12 @@ fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font
                    legend={**LEGEND_BELOW, "traceorder": "normal"})
 box2.plotly_chart(fig2, width="stretch")
 
-box3 = st.container(border=True)
+with tab2.container(border=True):
+    st.markdown(f"<div class='sec-title'>cAMP response</div><div class='sec-sub'>Values at the selected agonist "
+                f"concentration ({fmt_conc(c_sel)}) are set on the Overview tab.</div>", unsafe_allow_html=True)
+    camp_controls()
+
+box3 = tab2.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade</div>"
               f"<div class='sec-sub'>Per cell, for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
@@ -369,7 +383,7 @@ if (~camp_steady).any():
                  f"after {INC:g} min is shown and would keep rising.")
 
 # Same cascade in one chart: G proteins and complexes as % of their totals (left), cAMP in nM (right)
-box4 = st.container(border=True)
+box4 = tab2.container(border=True)
 box4.markdown("<div class='sec-title'>cAMP cascade, combined</div>"
               f"<div class='sec-sub'>Active G proteins as % of all Gαs ({m.CAMP['gs_copies_per_cell']:,.0f}/cell), "
               f"G protein / AC complexes as % of all AC ({m.CAMP['ac_copies_per_cell']:,.0f}/cell), "
@@ -464,7 +478,7 @@ def cascade_svg():
             f"orient='auto'><path d='M0,0 L10,5 L0,10 z' fill='#555'/></marker></defs>" + "".join(out) + "</svg>")
 
 
-box5 = st.container(border=True)
+box5 = tab2.container(border=True)
 box5.markdown(f"<div class='sec-title'>cAMP cascade: scheme and assumptions</div>"
               f"<div class='sec-sub'>At {fmt_conc(c_sel)} agonist · {receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
 _svg = base64.b64encode(cascade_svg().encode()).decode()
