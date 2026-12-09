@@ -78,7 +78,8 @@ def load_config():
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,
                        ac_copies_per_cell=15000, gas_ac_kd_nM=200, ac_kcat_per_s=10, ac_km_atp_uM=315, ac_ki_camp_uM=1000,
-                       atp_uM=5000, cell_volume_pL=1.21, incubation_time_min=5)
+                       atp_uM=5000, cell_volume_pL=1.21, incubation_time_min=5,
+                       glosensor_ec50_uM=9.0, glosensor_fold_max=500, glosensor_hill=1.0)
     CAMP.update({k: float(as_.get(k, v)) for k, v in assumptions.items()})
     CAMP["g_active_per_receptor"] = CAMP["g_activation_rate_per_s"] * CAMP["g_active_lifetime_s"]
     PDES = pd.read_csv(CONFIG / "pdes.csv")
@@ -247,6 +248,18 @@ def camp_derived(p=None):
                 half_life_s=np.log(2) / k_low,
                 pmax_nM_s=float(ac_rate(0.0, c)) * c["ac_copies_per_cell"] * npm,
                 ac_rate0=float(ac_rate(0.0, c)))
+
+
+def glosensor(camp_nM, p=None):
+    """
+    GloSensor-22F luminescence as fold over basal (no cAMP) for a cAMP concentration (nM):
+        fold = 1 + (F - 1) * c^h / (c^h + EC50^h)
+    F = glosensor_fold_max, EC50 = glosensor_ec50_uM, h = glosensor_hill (config/assumptions.csv).
+    """
+    c_ = CAMP if p is None else p
+    c = np.maximum(np.asarray(camp_nM, dtype=float), 0.0)
+    h, k = c_["glosensor_hill"], 1000 * c_["glosensor_ec50_uM"]
+    return 1 + (c_["glosensor_fold_max"] - 1) * c ** h / (c ** h + k ** h)
 
 
 def sensor_response(camp_nM, low_nM, high_nM):

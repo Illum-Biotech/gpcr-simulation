@@ -262,6 +262,8 @@ f_sel = m.distribution(c_sel, apo, eff, pot)[0]
 act_sel = 100 * m.activity(f_sel, a2)
 _g, _c, _camp, _st = m.camp_cascade([act_sel / 100], receptors, p=P)
 g_sel, ac_sel, camp_sel, steady_sel = float(_g[0]), float(_c[0]), float(_camp[0]), bool(_st[0])
+glo = m.glosensor(camp, P)                      # GloSensor-22F luminescence, fold over basal
+glo_sel = float(m.glosensor(camp_sel, P))
 
 # ---------------------------------------------------------------- layout
 FONT = dict(family="Source Sans Pro, sans-serif", size=14, color="#333")
@@ -318,6 +320,10 @@ with main1.container(border=True):
                      sub=None if e_act else "none or biphasic")
         html += card("EC50, cAMP production", f"{e_prod:.3g} nM" if e_prod else "–",
                      sub="of the cAMP concentration curve" if e_prod else "flat or biphasic")
+        e_glo = m.ec50(x, glo)
+        html += card("EC50, GloSensor-22F (apparent)", f"{e_glo:.3g} nM" if e_glo else "–",
+                     sub=(f"signal {glo_sel:,.3g}-fold over basal here, max {float(glo.max()):,.3g}-fold"
+                          if e_glo else "flat or biphasic"))
         html += card("cAMP concentration", fmt_conc(camp_sel, 3),
                      sub=f"after {INC:g} min, steady state" if steady_sel else f"⚠ after {INC:g} min, no steady state")
         st.markdown(html, unsafe_allow_html=True)
@@ -344,7 +350,7 @@ fig1.update_layout(height=400, plot_bgcolor="white", paper_bgcolor="white", font
 box1.plotly_chart(fig1, width="stretch")
 
 box2.markdown("<div class='sec-title'>Concentration–response</div>"
-              "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3; cAMP (purple) as % of its own maximum, as in the combined cascade chart</div>",
+              "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3; cAMP (purple) as % of its own maximum, as in the combined cascade chart; GloSensor-22F luminescence (dashed, background-subtracted) as % of its maximum</div>",
               unsafe_allow_html=True)
 fig2 = go.Figure()
 contrib_s2 = 100 * f[:, 2] * a2                 # response from receptors in S2
@@ -370,6 +376,11 @@ fig2.add_trace(go.Scatter(x=x, y=100 * camp / _camp_max2 if _camp_max2 > 0 else 
                           mode="lines", name=f"cAMP (% of max, {fmt_conc(_camp_max2)})",
                           line=dict(color=CAMP_COLORS["camp"], width=2.5),
                           hovertemplate="cAMP: %{y:.1f} % of max (%{customdata:,.3s} nM)<extra></extra>"))
+_glo_rng = float(glo.max() - glo.min())         # GloSensor-22F signal, background-subtracted, % of its maximum
+fig2.add_trace(go.Scatter(x=x, y=100 * (glo - glo.min()) / _glo_rng if _glo_rng > 0 else 0 * glo, customdata=glo,
+                          mode="lines", name=f"GloSensor-22F (% of max, {float(glo.max()):,.3g}-fold)",
+                          line=dict(color="#c2185b", width=2.5, dash="dash"),
+                          hovertemplate="GloSensor-22F: %{y:.1f} % of max (%{customdata:,.3g}-fold)<extra></extra>"))
 fig2.add_vline(**vline)
 fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
                    margin=MARGIN, xaxis=XAX,

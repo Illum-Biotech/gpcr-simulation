@@ -73,3 +73,4 @@ Edit a file on GitHub (pencil icon) and commit. The app redeploys automatically 
 - **Cell volume:** HEK293 intracellular water space 1.21 µL per 10^6 cells; Chien et al., Drug Metab Dispos (2016).
 - All values are in `config/assumptions.csv`, with a source column, and can be edited there.
 
+- GloSensor-22F cAMP biosensor: EC50 9.0 µM cAMP (pGloSensor-20F 0.3 µM), cell-free expression; Promega, *GloSensor™ Technology* overview slides (Nov 2011). Up to 500-fold change in light output: Promega Technical Manual TM076, *GloSensor™ cAMP Assay*. Sensor development: Binkowski et al., ACS Chem Biol 2011, doi:10.1021/cb200248h. Hill slope 1 is a model assumption.
