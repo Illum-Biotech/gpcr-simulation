@@ -404,16 +404,21 @@ def _norm(v):
 g_n, g_max = _norm(g_act)
 c_n, c_max = _norm(ac_cplx)
 camp_n, camp_max = _norm(camp)
+act_n, act_max = _norm(act)
 box4.markdown("<div class='sec-title'>cAMP cascade, combined</div>"
-              f"<div class='sec-sub'>Each line as % of its own maximum: active G proteins (max {g_max:,.0f}/cell), "
+              f"<div class='sec-sub'>Each line as % of its own maximum: GPCR activation, dotted (max {act_max:.1f} %), active G proteins (max {g_max:,.0f}/cell), "
               f"G protein / AC complexes (max {c_max:,.0f}/cell), cAMP after {INC:g} min (max {fmt_conc(camp_max)}) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
 fig4 = go.Figure()
+fig4.add_trace(go.Scatter(x=x, y=act_n, customdata=act, mode="lines", name="GPCR activation",
+                          line=dict(color="#222", width=2, dash="dot"), legendrank=1,
+                          hovertemplate="GPCR activation: %{y:.1f} % (%{customdata:.1f} % total)<extra></extra>"))
 for yv, absv, name, col, fmt in [(g_n, g_act, "Active G proteins", CAMP_COLORS["g"], "%{customdata:,.0f}/cell"),
                                  (c_n, ac_cplx, "G protein / AC complexes", CAMP_COLORS["ac"], "%{customdata:,.0f}/cell"),
                                  (camp_n, camp, "cAMP", CAMP_COLORS["camp"], "%{customdata:,.3s} nM")]:
     fig4.add_trace(go.Scatter(x=x, y=yv, customdata=absv, mode="lines", name=name, line=dict(color=col, width=2.5),
                               hovertemplate=f"{name}: %{{y:.1f}} % ({fmt})<extra></extra>"))
+fig4.data = fig4.data[1:] + fig4.data[:1]   # draw the dotted GPCR line on top; legendrank keeps it first in the legend
 fig4.add_vline(**vline)
 if (~camp_steady).any():
     fig4.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), fillcolor="rgba(236,70,71,0.08)", line_width=0)
