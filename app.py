@@ -307,6 +307,7 @@ XAX = dict(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gr
 LEGEND_BELOW = dict(orientation="h", x=0.5, xanchor="center", y=-0.22, yanchor="top", font=dict(size=13))
 vline = dict(x=c_sel, line=dict(color="#888", dash="dot", width=1.2))
 
+box2 = main1.container(border=True)   # concentration–response shown above the state distribution
 box1 = main1.container(border=True)
 box1.markdown("<div class='sec-title'>State distribution vs agonist concentration</div>", unsafe_allow_html=True)
 fig1 = go.Figure()
@@ -320,7 +321,6 @@ fig1.update_layout(height=400, plot_bgcolor="white", paper_bgcolor="white", font
                    legend=LEGEND_BELOW)
 box1.plotly_chart(fig1, width="stretch")
 
-box2 = main1.container(border=True)
 box2.markdown("<div class='sec-title'>Concentration–response</div>"
               "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3</div>",
               unsafe_allow_html=True)
