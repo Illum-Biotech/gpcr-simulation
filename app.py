@@ -371,12 +371,13 @@ box3 = main2.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade absolute values</div>"
               f"<div class='sec-sub'>Per cell and as concentration (nM, cell volume {P['cell_volume_pL']:g} pL), for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
-fig3 = make_subplots(rows=5, cols=1, shared_xaxes=True, vertical_spacing=0.035)
+fig3 = make_subplots(rows=5, cols=1, shared_xaxes=True, vertical_spacing=0.035,
+                     specs=[[{"secondary_y": True}], [{}], [{"secondary_y": True}], [{}], [{}]])
 _nm = m.nm_per_molecule(P)                       # nM per molecule per cell
 _gs_tot, _ac_tot = P["gs_copies_per_cell"], P["ac_copies_per_cell"]
 # Each row: list of (values, trace name, colour, dash), y-axis title, unit, hover format
 ROWS3 = [
-    ([(g_act, "Active G proteins", CAMP_COLORS["g"], "solid")], "Active G proteins", "per cell", ",.3s"),
+    ([(g_act, "Active G proteins", CAMP_COLORS["g"], "solid")], "Active G proteins", "per cell", ",.3s"),   # + % axis
     ([(g_act * _nm, "Active Gαs", CAMP_COLORS["g"], "solid"),
       ((_gs_tot - g_act) * _nm, "Inactive Gαs", CAMP_COLORS["g"], "dash")], "Gαs", "nM", ",.4s"),
     ([(ac_cplx, "G protein / AC complexes", CAMP_COLORS["ac"], "solid")], "G protein / AC complexes", "per cell", ",.3s"),
@@ -398,7 +399,17 @@ for r, (traces, ytitle, unit, hfmt) in enumerate(ROWS3, start=1):
                                 font=dict(size=13, color="#333"), row=r, col=1)
     fig3.add_vline(row=r, col=1, **vline)
     fig3.update_yaxes(title=dict(text=f"{ytitle}<br><sub>{unit}</sub>", font=dict(size=13)), row=r, col=1,
-                      gridcolor="#eee", rangemode="tozero", automargin=False, tickformat="~s")
+                      gridcolor="#eee", rangemode="tozero", automargin=False, tickformat="~s", secondary_y=False)
+# Right-hand axes: the same counts as % of all Gαs (row 1) and of all AC (row 3). Both axes get matching
+# ranges, so the right axis is an exact rescaling of the left one and the line reads on either.
+for r, yv, tot, ttl in [(1, g_act, _gs_tot, "% of all Gαs active"), (3, ac_cplx, _ac_tot, "% of AC in complex")]:
+    top = max(float(np.max(yv)), 1.0) * 1.05
+    fig3.add_trace(go.Scatter(x=x, y=100 * yv / tot, mode="lines", line=dict(width=0), opacity=0,
+                              showlegend=False, hoverinfo="skip"), row=r, col=1, secondary_y=True)
+    fig3.update_yaxes(range=[0, top], row=r, col=1, secondary_y=False)
+    fig3.update_yaxes(range=[0, 100 * top / tot], row=r, col=1, secondary_y=True, showgrid=False,
+                      title=dict(text=ttl, font=dict(size=13)), ticksuffix=" %", automargin=False,
+                      tickmode="auto", nticks=6, tickformat=".3~g")
 fig3.update_xaxes(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee", dtick=1)
 fig3.update_xaxes(title="Agonist concentration (nM)", row=5, col=1)
 fig3.update_layout(height=1000, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
