@@ -369,24 +369,34 @@ box5 = main2.container(border=True)   # order on the cAMP tab: scheme, combined,
 box4 = main2.container(border=True)
 box3 = main2.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade absolute values</div>"
-              f"<div class='sec-sub'>Per cell, for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
+              f"<div class='sec-sub'>Per cell and as concentration (nM, cell volume {P['cell_volume_pL']:g} pL), for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
-fig3 = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06)
-for r, (yv, name, col, unit) in enumerate([
-        (g_act, "Active G proteins", CAMP_COLORS["g"], "per cell"),
-        (ac_cplx, "G protein / AC complexes", CAMP_COLORS["ac"], "per cell"),
-        (camp, "cAMP", CAMP_COLORS["camp"], "nM")], start=1):
-    fig3.add_trace(go.Scatter(x=x, y=yv, mode="lines", name=name, line=dict(color=col, width=2.5),
-                              hovertemplate=f"{name}: %{{y:,.3s}} {unit}<extra></extra>"), row=r, col=1)
+fig3 = make_subplots(rows=5, cols=1, shared_xaxes=True, vertical_spacing=0.035)  # legend at the bottom of the figure, below the x-axis title
+_nm = m.nm_per_molecule(P)                       # nM per molecule per cell
+_gs_tot, _ac_tot = P["gs_copies_per_cell"], P["ac_copies_per_cell"]
+# Each row: list of (values, trace name, colour, dash), y-axis title, unit, hover format
+ROWS3 = [
+    ([(g_act, "Active G proteins", CAMP_COLORS["g"], "solid")], "Active G proteins", "per cell", ",.3s"),
+    ([(g_act * _nm, "Active Gαs", CAMP_COLORS["g"], "solid"),
+      ((_gs_tot - g_act) * _nm, "Inactive Gαs", CAMP_COLORS["g"], "dash")], "Gαs", "nM", ",.4s"),
+    ([(ac_cplx, "G protein / AC complexes", CAMP_COLORS["ac"], "solid")], "G protein / AC complexes", "per cell", ",.3s"),
+    ([(ac_cplx * _nm, "Gαs / AC complexes", CAMP_COLORS["ac"], "solid"),
+      ((_ac_tot - ac_cplx) * _nm, "Free AC", CAMP_COLORS["ac"], "dash")], "AC", "nM", ",.3s"),
+    ([(camp, "cAMP", CAMP_COLORS["camp"], "solid")], "cAMP", "nM", ",.3s"),
+]
+for r, (traces, ytitle, unit, hfmt) in enumerate(ROWS3, start=1):
+    for yv, name, col, dash in traces:
+        fig3.add_trace(go.Scatter(x=x, y=yv, mode="lines", name=name, line=dict(color=col, width=2.5, dash=dash),
+                                  hovertemplate=f"{name}: %{{y:{hfmt}}} {unit}<extra></extra>"), row=r, col=1)
     fig3.add_vline(row=r, col=1, **vline)
-    fig3.update_yaxes(title=dict(text=f"{name}<br><sub>{unit}</sub>", font=dict(size=13)), row=r, col=1,
+    fig3.update_yaxes(title=dict(text=f"{ytitle}<br><sub>{unit}</sub>", font=dict(size=13)), row=r, col=1,
                       gridcolor="#eee", rangemode="tozero", automargin=False, tickformat="~s")
 fig3.update_xaxes(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee", dtick=1)
-fig3.update_xaxes(title="Agonist concentration (nM)", row=3, col=1)
-fig3.update_layout(height=640, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
-                   margin=MARGIN, legend=LEGEND_BELOW | dict(y=-0.1))
+fig3.update_xaxes(title="Agonist concentration (nM)", row=5, col=1)
+fig3.update_layout(height=1000, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
+                   margin=MARGIN | dict(b=95), legend=LEGEND_BELOW | dict(yref="container", y=0.01, yanchor="bottom"))
 if (~camp_steady).any():
-    fig3.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), row=3, col=1,
+    fig3.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), row=5, col=1,
                    fillcolor="rgba(236,70,71,0.08)", line_width=0)
 box3.plotly_chart(fig3, width="stretch")
 if (~camp_steady).any():
