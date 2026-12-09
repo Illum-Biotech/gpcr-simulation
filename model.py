@@ -79,7 +79,8 @@ def load_config():
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,
                        ac_copies_per_cell=15000, gas_ac_kd_nM=200, ac_kcat_per_s=10, ac_km_atp_uM=315, ac_ki_camp_uM=1000,
                        atp_uM=5000, cell_volume_pL=1.21, incubation_time_min=5,
-                       glosensor_ec50_uM=9.0, glosensor_fold_max=500, glosensor_hill=1.0)
+                       glosensor_ec50_uM=9.0, glosensor_fold_max=500, glosensor_hill=1.0,
+                       camp_effect_threshold_uM=10.0)
     CAMP.update({k: float(as_.get(k, v)) for k, v in assumptions.items()})
     CAMP["g_active_per_receptor"] = CAMP["g_activation_rate_per_s"] * CAMP["g_active_lifetime_s"]
     PDES = pd.read_csv(CONFIG / "pdes.csv")

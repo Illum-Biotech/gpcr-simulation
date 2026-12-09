@@ -264,6 +264,24 @@ _g, _c, _camp, _st = m.camp_cascade([act_sel / 100], receptors, p=P)
 g_sel, ac_sel, camp_sel, steady_sel = float(_g[0]), float(_c[0]), float(_camp[0]), bool(_st[0])
 glo = m.glosensor(camp, P)                      # GloSensor-22F luminescence, fold over basal
 glo_sel = float(m.glosensor(camp_sel, P))
+EFFECT_NM = 1000 * P["camp_effect_threshold_uM"]   # cAMP level where the biological effect sets in
+_eff = camp >= EFFECT_NM
+EFFECT_X0 = float(x[_eff].min()) if _eff.any() else None   # lowest agonist concentration reaching it
+EFFECT_FILL = "rgba(236,70,71,0.10)"
+EFFECT_NAME = (f"cAMP ≥ {fmt_conc(EFFECT_NM)} (biological effect) from {fmt_conc(EFFECT_X0)} agonist" if EFFECT_X0
+               else f"cAMP ≥ {fmt_conc(EFFECT_NM)} (biological effect): not reached")
+
+
+def add_effect_zone(fig, rows=(None,), layer="below"):
+    """Shade agonist concentrations at which cAMP ≥ the effect threshold; one legend entry for it."""
+    if EFFECT_X0 is not None:
+        for r_ in rows:
+            kw = dict(row=r_, col=1) if r_ else {}
+            fig.add_vrect(x0=EFFECT_X0, x1=float(x[-1]), fillcolor=EFFECT_FILL, line_width=0, layer=layer, **kw)
+            fig.add_vline(x=EFFECT_X0, line=dict(color="#d64545", width=1.5), **kw)
+    fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=EFFECT_NAME, hoverinfo="skip",
+                             marker=dict(symbol="square", size=14, color=EFFECT_FILL, line=dict(color="#d64545", width=1.5))),
+                  **(dict(row=rows[-1], col=1) if rows[-1] else {}))
 
 # ---------------------------------------------------------------- layout
 FONT = dict(family="Source Sans Pro, sans-serif", size=14, color="#333")
@@ -381,6 +399,7 @@ fig2.add_trace(go.Scatter(x=x, y=100 * (glo - glo.min()) / _glo_rng if _glo_rng 
                           mode="lines", name=f"GloSensor-22F (% of max, {float(glo.max()):,.3g}-fold)",
                           line=dict(color="#c2185b", width=2.5, dash="dash"),
                           hovertemplate="GloSensor-22F: %{y:.1f} % of max (%{customdata:,.3g}-fold)<extra></extra>"))
+add_effect_zone(fig2, layer="above")   # drawn over the S2/S3 fills, light enough to keep them visible
 fig2.add_vline(**vline)
 fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
                    margin=MARGIN, xaxis=XAX,
@@ -439,13 +458,12 @@ for r, yv, tot, ttl in [(1, g_act, _gs_tot, "% of all Gαs active"), (3, ac_cplx
 fig3.update_xaxes(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee", dtick=1)
 fig3.update_xaxes(title="Agonist concentration (nM)", row=5, col=1)
 fig3.update_layout(height=1080, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
-                   margin=MARGIN, showlegend=False)   # lines labelled directly in the panels
-if (~camp_steady).any():
-    fig3.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), row=5, col=1,
-                   fillcolor="rgba(236,70,71,0.08)", line_width=0)
+                   margin=MARGIN | dict(b=70), showlegend=True,   # lines labelled directly; legend: effect zone only
+                   legend=LEGEND_BELOW | dict(yref="container", y=0.01, yanchor="bottom"))
+add_effect_zone(fig3, rows=(1, 2, 3, 4, 5))
 box3.plotly_chart(fig3, width="stretch")
 if (~camp_steady).any():
-    box3.caption(f"⚠ Shaded: cAMP production reaches the total PDE capacity "
+    box3.caption(f"⚠ At the highest agonist concentrations cAMP production reaches the total PDE capacity "
                  f"({m.camp_derived(P)['vmax_nM_s']:,.0f} nM/s), so cAMP has not reached a steady state; the value "
                  f"after {INC:g} min is shown and would keep rising.")
 
@@ -479,8 +497,7 @@ fig4.add_trace(go.Scatter(x=x, y=100 * (glo - glo.min()) / _glo_rng if _glo_rng 
                           hovertemplate="GloSensor-22F: %{y:.1f} % (%{customdata:,.3g}-fold over basal)<extra></extra>"))
 fig4.data = fig4.data[1:] + fig4.data[:1]   # draw the dotted GPCR line on top; legendrank keeps it first in the legend
 fig4.add_vline(**vline)
-if (~camp_steady).any():
-    fig4.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), fillcolor="rgba(236,70,71,0.08)", line_width=0)
+add_effect_zone(fig4)
 fig4.update_layout(height=460, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
                    margin=MARGIN | dict(b=70), xaxis=XAX, legend=LEGEND_BELOW | dict(yref="container", y=0.01, yanchor="bottom"),
                    yaxis=dict(title="% of maximum", range=[-2, 102], gridcolor="#eee", automargin=False))
