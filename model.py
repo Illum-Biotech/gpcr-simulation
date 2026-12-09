@@ -65,7 +65,7 @@ def load_config():
     GitHub take effect without restarting the app. Returns a fingerprint of the
     file contents so the app can tell when they changed."""
     global CONC_MIN, CONC_MAX, POTENCY_MIN, POTENCY_MAX, ENZYME_SATURATION, APO_PRESETS, AGENT_PRESETS, CAMP
-    files = ["settings.csv", "assumptions.csv", "pdes.csv", "gpcrs.csv", "ligands.csv"]
+    files = ["settings.csv", "assumptions.csv", "pdes.csv", "gpcrs.csv", "ligands.csv", "camp_sliders.csv"]
     fingerprint = tuple((CONFIG / f).read_text(encoding="utf-8") for f in files)
 
     st_ = pd.read_csv(CONFIG / "settings.csv").set_index("setting")["value"].astype(float)
@@ -125,7 +125,7 @@ def enzymatic(act_pct, saturation=None):
 AVOGADRO = 6.02214076e23
 
 
-def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
+def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25, p=None):
     """
     cAMP cascade per cell, for an array of receptor activities (0..1, fraction of theoretical maximum).
     Protein copy numbers (Gαs, AC, PDEs) are HEK293T values from the OpenCell protein abundance
@@ -154,13 +154,13 @@ def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
     Returns (G_active, AC_complexes, cAMP_nM, steady) - arrays like activity_frac;
     steady is False where no steady state exists.
     """
-    c = CAMP
+    c = CAMP if p is None else p
     t_end_s = c["incubation_time_min"] * 60 if t_end_s is None else t_end_s
     a = np.clip(np.atleast_1d(np.asarray(activity_frac, dtype=float)), 0, 1)
     gs_tot, ac_tot = c["gs_copies_per_cell"], c["ac_copies_per_cell"]
     y = c["g_active_per_receptor"] * receptors * a / gs_tot
     g = gs_tot * y / (1 + y)
-    npm = nm_per_molecule()
+    npm = nm_per_molecule(c)
     gn, an, kd = g * npm, ac_tot * npm, c["gas_ac_kd_nM"]
     b = gn + an + kd
     cplx = (b - np.sqrt(np.maximum(b * b - 4 * gn * an, 0.0))) / 2 / npm   # complexes per cell
@@ -175,37 +175,37 @@ def camp_cascade(activity_frac, receptors, t_end_s=None, dt=0.25):
     # Where a steady state exists and is reached within t_end this equals the steady state.
     c_t = np.zeros_like(prod_max)
     for _ in range(int(round(t_end_s / dt))):
-        prod_t = ac_rate(c_t) * prod_max
+        prod_t = ac_rate(c_t, c) * prod_max
         c_t = (c_t + dt * prod_t) / (1 + dt * (vmax[None, :] / (km[None, :] + c_t[:, None])).sum(axis=1))
     camp = c_t
-    prod = ac_rate(camp) * prod_max
+    prod = ac_rate(camp, c) * prod_max
     # steady state reached? (net rate negligible compared with production)
     steady = np.abs(prod - hydrolysis(camp)) <= 0.01 * np.maximum(prod, 1e-12)
     return g, cplx, camp, steady
 
 
-def nm_per_molecule():
-    return 1e9 / (AVOGADRO * CAMP["cell_volume_pL"] * 1e-12)
+def nm_per_molecule(p=None):
+    return 1e9 / (AVOGADRO * (CAMP if p is None else p)["cell_volume_pL"] * 1e-12)
 
 
-def ac_rate(camp_nM):
+def ac_rate(camp_nM, p=None):
     """cAMP made per Gαs / AC complex per second at the given cAMP (nM): MM in ATP, cAMP competitive."""
-    c = CAMP
+    c = CAMP if p is None else p
     return c["ac_kcat_per_s"] * c["atp_uM"] / (
         c["ac_km_atp_uM"] * (1 + np.asarray(camp_nM, dtype=float) / (1000 * c["ac_ki_camp_uM"])) + c["atp_uM"])
 
 
-def camp_derived():
+def camp_derived(p=None):
     """Derived numbers shown in the documentation."""
-    c = CAMP
-    npm = nm_per_molecule()
+    c = CAMP if p is None else p
+    npm = nm_per_molecule(c)
     vmax = c["pde_kcat"] * c["pde_copies"] * npm
     k_low = (vmax / c["pde_km_nM"]).sum()                        # first-order rate at low cAMP (1/s)
     return dict(gs_nM=c["gs_copies_per_cell"] * npm, ac_nM=c["ac_copies_per_cell"] * npm,
                 pde_nM=c["pde_copies"].sum() * npm, vmax_nM_s=vmax.sum(),
                 half_life_s=np.log(2) / k_low,
-                pmax_nM_s=float(ac_rate(0.0)) * c["ac_copies_per_cell"] * npm,
-                ac_rate0=float(ac_rate(0.0)))
+                pmax_nM_s=float(ac_rate(0.0, c)) * c["ac_copies_per_cell"] * npm,
+                ac_rate0=float(ac_rate(0.0, c)))
 
 
 def sensor_response(camp_nM, low_nM, high_nM):

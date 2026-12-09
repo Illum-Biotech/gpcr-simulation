@@ -1,0 +1,11 @@
+assumption,label,unit,min,max,step
+gs_copies_per_cell,Gαs,# per cell,50000,500000,5000
+g_active_lifetime_s,Gαs active time,seconds,3,10,0.5
+g_activation_rate_per_s,Gαs activation,per s and receptor,3,8,0.5
+ac_copies_per_cell,AC copies,# per cell,5000,30000,500
+gas_ac_kd_nM,AC/Gαs Kd,nM,20,100,1
+ac_kcat_per_s,AC kcat,cAMP/s,5,50,1
+ac_km_atp_uM,AC Km (ATP),µM,200,500,5
+ac_ki_camp_uM,AC Ki (cAMP),µM,500,2000,50
+atp_uM,Free ATP,µM,2000,10000,100
+incubation_time_min,Incubation,minutes,2,20,1

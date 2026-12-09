@@ -12,6 +12,7 @@ Edit the tables in the `config/` folder directly on GitHub (open the file → pe
 The app picks up the change within a minute or two.
 - `config/settings.csv`: concentration axis range, slider ranges, and the start values of GPCR expression and of the cAMP assay dynamic range
 - `config/assumptions.csv`: cAMP-cascade assumptions (G protein activation, Gαs and AC copy numbers, AC kinetics (kcat, Km for ATP, Ki for cAMP), cellular ATP, cell volume), with sources
+- `config/camp_sliders.csv`: label, unit, min, max and step of each cAMP-cascade slider on the cAMP cascade tab (start values come from `assumptions.csv`)
 - `config/pdes.csv`: one row per cAMP-hydrolysing PDE detected in HEK293T: copy number, kcat, Km, sources
 - `config/gpcrs.csv`: GPCR presets (S0 % of all, S1 and S2 % of remaining (max 99), S2 activity % of S3). Add a row for a new receptor.
 - `config/ligands.csv`: ligand presets (efficacy 1–3 in %, potency 1–3 in nM, potency 1 < 2 < 3). Add a row for a new ligand.
