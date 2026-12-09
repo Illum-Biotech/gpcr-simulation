@@ -371,7 +371,8 @@ box3 = main2.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade absolute values</div>"
               f"<div class='sec-sub'>Per cell and as concentration (nM, cell volume {P['cell_volume_pL']:g} pL), for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
-fig3 = make_subplots(rows=5, cols=1, shared_xaxes=True, vertical_spacing=0.035,
+HEADROOM = 1.25   # every y-axis runs to 125 % of its panel's maximum, so the panels separate visually
+fig3 = make_subplots(rows=5, cols=1, shared_xaxes=True, vertical_spacing=0.05,
                      specs=[[{"secondary_y": True}], [{}], [{"secondary_y": True}], [{}], [{}]])
 _nm = m.nm_per_molecule(P)                       # nM per molecule per cell
 _gs_tot, _ac_tot = P["gs_copies_per_cell"], P["ac_copies_per_cell"]
@@ -399,11 +400,12 @@ for r, (traces, ytitle, unit, hfmt) in enumerate(ROWS3, start=1):
                                 font=dict(size=13, color="#333"), row=r, col=1)
     fig3.add_vline(row=r, col=1, **vline)
     fig3.update_yaxes(title=dict(text=f"{ytitle}<br><sub>{unit}</sub>", font=dict(size=13)), row=r, col=1,
-                      gridcolor="#eee", rangemode="tozero", automargin=False, tickformat="~s", secondary_y=False)
+                      gridcolor="#eee", automargin=False, tickformat="~s", secondary_y=False,
+                      range=[0, HEADROOM * max(max(float(np.max(t[0])) for t in traces), 1e-9)])
 # Right-hand axes: the same counts as % of all Gαs (row 1) and of all AC (row 3). Both axes get matching
 # ranges, so the right axis is an exact rescaling of the left one and the line reads on either.
 for r, yv, tot, ttl in [(1, g_act, _gs_tot, "% of all Gαs active"), (3, ac_cplx, _ac_tot, "% of AC in complex")]:
-    top = max(float(np.max(yv)), 1.0) * 1.05
+    top = max(float(np.max(yv)), 1.0) * HEADROOM
     fig3.add_trace(go.Scatter(x=x, y=100 * yv / tot, mode="lines", line=dict(width=0), opacity=0,
                               showlegend=False, hoverinfo="skip"), row=r, col=1, secondary_y=True)
     fig3.update_yaxes(range=[0, top], row=r, col=1, secondary_y=False)
@@ -412,7 +414,7 @@ for r, yv, tot, ttl in [(1, g_act, _gs_tot, "% of all Gαs active"), (3, ac_cplx
                       tickmode="auto", nticks=6, tickformat=".3~g")
 fig3.update_xaxes(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee", dtick=1)
 fig3.update_xaxes(title="Agonist concentration (nM)", row=5, col=1)
-fig3.update_layout(height=1000, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
+fig3.update_layout(height=1080, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
                    margin=MARGIN, showlegend=False)   # lines labelled directly in the panels
 if (~camp_steady).any():
     fig3.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), row=5, col=1,
