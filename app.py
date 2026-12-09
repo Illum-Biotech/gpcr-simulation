@@ -238,6 +238,12 @@ def camp_controls():
         format_func=fmt_nM, on_change=_move_window, label_visibility="collapsed")
 
     st.markdown("<div class='box-title'>Cascade parameters</div>", unsafe_allow_html=True)
+
+    def _reset_params():
+        for k in CS_OPTS:
+            ss["cp_" + k] = ss["cs_sig_" + k][0]       # start value from config/assumptions.csv
+
+    st.button("Reset", key="reset_params", on_click=_reset_params, help="Put all cascade sliders back to their preset values")
     for r in CS.itertuples():
         row(r.label, r.unit).select_slider(r.label, options=CS_OPTS[r.assumption], key="cp_" + r.assumption,
                                            format_func=fmt_param, label_visibility="collapsed")
@@ -385,8 +391,10 @@ fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font
                    legend={**LEGEND_BELOW, "traceorder": "normal"})
 box2.plotly_chart(fig2, width="stretch")
 
+box5 = main2.container(border=True)   # order on the cAMP tab: scheme, combined, absolute values
+box4 = main2.container(border=True)
 box3 = main2.container(border=True)
-box3.markdown("<div class='sec-title'>cAMP cascade</div>"
+box3.markdown("<div class='sec-title'>cAMP cascade absolute values</div>"
               f"<div class='sec-sub'>Per cell, for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
 fig3 = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06)
@@ -413,7 +421,6 @@ if (~camp_steady).any():
                  f"after {INC:g} min is shown and would keep rising.")
 
 # Same cascade in one chart: G proteins and complexes as % of their totals (left), cAMP in nM (right)
-box4 = main2.container(border=True)
 box4.markdown("<div class='sec-title'>cAMP cascade, combined</div>"
               f"<div class='sec-sub'>Active G proteins as % of all Gαs ({P['gs_copies_per_cell']:,.0f}/cell), "
               f"G protein / AC complexes as % of all AC ({P['ac_copies_per_cell']:,.0f}/cell), "
@@ -508,7 +515,6 @@ def cascade_svg():
             f"orient='auto'><path d='M0,0 L10,5 L0,10 z' fill='#555'/></marker></defs>" + "".join(out) + "</svg>")
 
 
-box5 = main2.container(border=True)
 box5.markdown(f"<div class='sec-title'>cAMP cascade: scheme and assumptions</div>"
               f"<div class='sec-sub'>At {fmt_conc(c_sel)} agonist · {receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
 _svg = base64.b64encode(cascade_svg().encode()).decode()
