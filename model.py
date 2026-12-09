@@ -289,24 +289,22 @@ def distribution(conc, apo, eff, pot):
     """
     conc: scalar or array of agonist concentrations (nM)
     apo:  4 fractions (sum 1) for S0..S3 without agonist
-    eff:  3 efficacies (0..1). At saturating agonist, efficacy i is the ratio S_i / S_(i-1):
-          efficacy 1 = 50 % gives S1 = 0.5 x S0; efficacy 2 = 50 % then gives S2 = 0.5 x S1 = 0.25 x S0.
-    pot:  3 potencies K_i (nM), observed dissociation constants
+    eff:  3 efficacies (0..1). Sequential: efficacy i is the share of receptors that have reached
+          S_(i-1) and move on to S_i. At saturating agonist, 50/50/50 % gives S0 50, S1 25, S2 12.5,
+          S3 12.5 %; S3 = efficacy 1 x 2 x 3 (total efficacy).
+    pot:  3 potencies K_i (nM): concentration at which step i is half-way from APO to agonist-bound
     Returns array of shape (len(conc), 4) with equilibrium state fractions.
     """
     c = np.atleast_1d(np.asarray(conc, dtype=float))
     apo = np.asarray(apo, dtype=float)
-    pair = apo[:-1] + apo[1:]
-    p_apo = np.where(pair > 0, apo[1:] / np.where(pair > 0, pair, 1), 0.0)
+    # APO as the same sequence: q_i = share of receptors at or beyond S_(i-1) that are at or beyond S_i
+    tail = np.cumsum(apo[::-1])[::-1]                      # fraction in S_i or higher, i = 0..3
+    q_apo = np.where(tail[:-1] > 0, tail[1:] / np.where(tail[:-1] > 0, tail[:-1], 1), 0.0)
     eff = np.asarray(eff, dtype=float)
     theta = c[:, None] / (c[:, None] + np.asarray(pot, dtype=float)[None, :])
-    p_eff = eff / (1 + eff)                       # step probability whose odds p/(1-p) equal the efficacy ratio
-    p = (1 - theta) * p_apo[None, :] + theta * p_eff[None, :]
-    p = np.clip(p, P_EPS, 1 - P_EPS)
-    logw = np.concatenate([np.zeros((c.size, 1)), np.cumsum(np.log(p / (1 - p)), axis=1)], axis=1)
-    logw -= logw.max(axis=1, keepdims=True)
-    w = np.exp(logw)
-    return w / w.sum(axis=1, keepdims=True)
+    q = np.clip((1 - theta) * q_apo[None, :] + theta * eff[None, :], 0.0, 1.0)
+    reach = np.concatenate([np.ones((c.size, 1)), np.cumprod(q, axis=1)], axis=1)   # reached S_i or beyond
+    return reach - np.concatenate([reach[:, 1:], np.zeros((c.size, 1))], axis=1)
 
 
 def activity(fractions, a2):

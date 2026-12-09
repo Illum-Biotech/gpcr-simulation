@@ -15,7 +15,7 @@ The app picks up the change within a minute or two.
 - `config/camp_sliders.csv`: label, unit, min, max and step of each cAMP-cascade slider on the cAMP cascade tab (start values come from `assumptions.csv`)
 - `config/pdes.csv`: one row per cAMP-hydrolysing PDE detected in HEK293T: copy number, kcat, Km, sources
 - `config/gpcrs.csv`: GPCR presets (S0 % of all, S1 and S2 % of remaining (max 99), S2 activity % of S3). Add a row for a new receptor.
-- `config/ligands.csv`: ligand presets (efficacy 1–3 in %: at saturating agonist efficacy i is the ratio S_i / S_(i-1), so 50 % gives S1 = 0.5 × S0; potency 1–3 in nM, potency 1 < 2 < 3). Add a row for a new ligand.
+- `config/ligands.csv`: ligand presets (efficacy 1–3 in %: at saturating agonist efficacy i is the share of receptors in S_(i-1) or beyond that move on to S_i, so 50/50/50 % gives S0 50, S1 25, S2 12.5, S3 12.5 %; potency 1–3 in nM, potency 1 < 2 < 3). Add a row for a new ligand.
 Keep the header row and the column order unchanged; names must be unique.
 
 ## Files
