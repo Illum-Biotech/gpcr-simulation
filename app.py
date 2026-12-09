@@ -478,7 +478,7 @@ def cascade_svg():
         out.append(f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='#555' stroke-width='2' marker-end='url(#ah)'/>")
         if label:
             out.append(f"<text x='{(x1 + x2) / 2}' y='{min(y1, y2) - 8}' text-anchor='middle' font-size='12' fill='#777'>{esc(label)}</text>")
-    W, H, Y, BH = 1200, 520, 6, 250
+    W, H, Y, BH = 1200, 520, 6, 270
     bw, xs = 250, [10, 320, 630, 940]
     rstar = receptors * act_sel / 100
     # Agonist: preset name (flagged if the sliders were moved off the preset), its potencies and efficacies
@@ -487,10 +487,10 @@ def cascade_svg():
                        abs(ss[f"p{i}"] - snap(float(np.log10(pre[f"p{i}"])))) < 1e-6 for i in (1, 2, 3))
     agent_name = ss.agent_preset + ("" if same else " (modified)")
     box(xs[0], Y, bw, BH, "#333", "Receptor", [
-        f"{receptors:,.0f} per cell",
+        f"{receptors:,.0f} per cell", f"Intrinsic efficacy (APO): {apo_act:.3g} %",
         f"Agonist: {agent_name}", f"at {fmt_conc(c_sel)}"] +
-        [f"Potency {i} {fmt_conc(pot[i - 1])} · efficacy {i} {100 * eff[i - 1]:.0f} %" for i in (1, 2, 3)] +
-        [f"Total efficacy (E1·E2·E3) {100 * float(np.prod(eff)):.3g} %"],
+        [f"Potency {i}: {fmt_conc(pot[i - 1])} · Efficacy {i}: {100 * eff[i - 1]:.0f} %" for i in (1, 2, 3)] +
+        [f"Total efficacy (E1·E2·E3): {100 * float(np.prod(eff)):.3g} %"],
         [f"activity {act_sel:.1f} %", f"= {rstar:,.0f} active / cell"])
     box(xs[1], Y, bw, BH, CAMP_COLORS["g"], "Gαs", [
         f"{c['gs_copies_per_cell']:,.0f} per cell ({d['gs_nM']:,.0f} nM)",
