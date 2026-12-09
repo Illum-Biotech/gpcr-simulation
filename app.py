@@ -214,20 +214,20 @@ def camp_controls():
         n = float(f"{10 ** v:.2g}")
         return f"{n / 1e6:g} M" if n >= 1e6 else (f"{n / 1e3:g} k" if n >= 1e3 else f"{n:g}")
 
-    row("GPCR expression", "receptors / cell").select_slider(
-        "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
-
     st.markdown("<div class='box-title'>Cascade parameters</div>", unsafe_allow_html=True)
 
     def _reset_params():
         for k in CS_OPTS:
             ss["cp_" + k] = ss["cs_sig_" + k][0]       # start value from config/assumptions.csv
+        ss.expr = snap_g(E_GRID, min(max(np.log10(m.CAMP["expression_start"]), E_GRID[0]), E_GRID[-1]))
 
     st.button("Reset", key="reset_params", on_click=_reset_params, help="Put all cascade sliders back to their preset values")
+    row("GPCR expression", "receptors / cell").select_slider(
+        "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
     for r in CS.itertuples():
         row(r.label, r.unit).select_slider(r.label, options=CS_OPTS[r.assumption], key="cp_" + r.assumption,
                                            format_func=fmt_param, label_visibility="collapsed")
-    st.markdown("<div class='note'>Start values: config/assumptions.csv · ranges: config/camp_sliders.csv</div>",
+    st.markdown("<div class='note'>Start values: config/assumptions.csv (GPCR expression: settings.csv) · ranges: config/camp_sliders.csv</div>",
                 unsafe_allow_html=True)
 
 
@@ -277,7 +277,6 @@ left2, main2 = tab2.columns([1, 3], gap="medium")
 with left1.container(key="ctl_overview"):
     gpcr_agent_controls()
 with left2.container(key="ctl_camp"):
-    st.markdown("<div class='box-title'>Receptor</div>", unsafe_allow_html=True)
     camp_controls()
     st.markdown(f"<div class='note'>Agonist concentration ({fmt_conc(c_sel)}) is set on the Overview tab.</div>",
                 unsafe_allow_html=True)
