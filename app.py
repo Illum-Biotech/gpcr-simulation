@@ -326,15 +326,18 @@ with main1.container(border=True):
         st.plotly_chart(bar, width="stretch")
     with col2:
         e_act = m.ec50(x, act)
-        html = card("Total response", f"{act_sel:.1f} %", sub="% of theoretical maximum",
+        e_prod = m.ec50(x, camp)                  # cAMP produced (concentration after incubation)
+        e_camp = m.ec50(x, camp_resp)             # cAMP assay signal
+        html = card("Total response, GPCR activation", f"{act_sel:.1f} %", sub="% of theoretical maximum",
                     delta=f"{act_sel - apo_act:+.1f} vs APO")
-        html += card("EC50, total response", f"{e_act:.3g} nM" if e_act else "–",
+        html += card("EC50, GPCR activation", f"{e_act:.3g} nM" if e_act else "–",
                      sub=None if e_act else "none or biphasic")
-        e_camp = m.ec50(x, camp_resp)
-        html += card("cAMP", fmt_conc(camp_sel, 3), sub=f"after {INC:g} min (steady state)" if steady_sel else f"⚠ no steady state: value after {INC:g} min")
-        html += card("cAMP response", f"{camp_resp_sel:.0f} %", sub=f"assay range {fmt_nM(ss.crange_lo)} – {fmt_nM(ss.crange_lo + R_WIDTH)}")
-        html += card("EC50, cAMP response", f"{e_camp:.3g} nM" if e_camp else "–",
-                     sub=None if e_camp else "flat or biphasic")
+        html += card("EC50, cAMP production", f"{e_prod:.3g} nM" if e_prod else "–",
+                     sub="of the cAMP concentration curve" if e_prod else "flat or biphasic")
+        html += card("EC50, cAMP assay response", f"{e_camp:.3g} nM" if e_camp else "–",
+                     sub=f"assay range {fmt_nM(ss.crange_lo)} – {fmt_nM(ss.crange_lo + R_WIDTH)}" if e_camp else "flat or biphasic")
+        html += card("cAMP concentration", fmt_conc(camp_sel, 3),
+                     sub=f"after {INC:g} min, steady state" if steady_sel else f"⚠ after {INC:g} min, no steady state")
         st.markdown(html, unsafe_allow_html=True)
 
 # Two stacked charts with identical x-axes. Fixed margins keep the plot areas aligned.
