@@ -488,9 +488,10 @@ def cascade_svg():
     agent_name = ss.agent_preset + ("" if same else " (modified)")
     box(xs[0], Y, bw, BH, "#333", "Receptor", [
         f"{receptors:,.0f} per cell", f"Intrinsic efficacy (APO): {apo_act:.3g} %",
-        f"Agonist: {agent_name}", f"at {fmt_conc(c_sel)}"] +
+        f"Agonist: {agent_name}"] +
         [f"Potency {i}: {fmt_conc(pot[i - 1])} · Efficacy {i}: {100 * eff[i - 1]:.0f} %" for i in (1, 2, 3)] +
-        [f"Total efficacy (E1·E2·E3): {100 * float(np.prod(eff)):.3g} %"],
+        [f"Total efficacy (E1·E2·E3): {100 * float(np.prod(eff)):.3g} %",
+         f"Agonist concentration: {fmt_conc(c_sel)}"],
         [f"activity {act_sel:.1f} %", f"= {rstar:,.0f} active / cell"])
     box(xs[1], Y, bw, BH, CAMP_COLORS["g"], "Gαs", [
         f"{c['gs_copies_per_cell']:,.0f} per cell ({d['gs_nM']:,.0f} nM)",
