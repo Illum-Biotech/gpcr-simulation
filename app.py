@@ -371,7 +371,7 @@ box3 = main2.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade absolute values</div>"
               f"<div class='sec-sub'>Per cell and as concentration (nM, cell volume {P['cell_volume_pL']:g} pL), for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
               f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
-fig3 = make_subplots(rows=5, cols=1, shared_xaxes=True, vertical_spacing=0.035)  # legend at the bottom of the figure, below the x-axis title
+fig3 = make_subplots(rows=5, cols=1, shared_xaxes=True, vertical_spacing=0.035)
 _nm = m.nm_per_molecule(P)                       # nM per molecule per cell
 _gs_tot, _ac_tot = P["gs_copies_per_cell"], P["ac_copies_per_cell"]
 # Each row: list of (values, trace name, colour, dash), y-axis title, unit, hover format
@@ -387,14 +387,22 @@ ROWS3 = [
 for r, (traces, ytitle, unit, hfmt) in enumerate(ROWS3, start=1):
     for yv, name, col, dash in traces:
         fig3.add_trace(go.Scatter(x=x, y=yv, mode="lines", name=name, line=dict(color=col, width=2.5, dash=dash),
+                                  showlegend=False,
                                   hovertemplate=f"{name}: %{{y:{hfmt}}} {unit}<extra></extra>"), row=r, col=1)
+    if len(traces) > 1:   # direct labels at the left end: upper line labelled below it, lower line above it
+        y0 = [float(t[0][0]) for t in traces]
+        for (yv, name, col, dash), yl in zip(traces, y0):
+            upper = yl == max(y0)
+            fig3.add_annotation(x=lo + 0.15, y=yl, text=name, showarrow=False, xanchor="left",
+                                yanchor="top" if upper else "bottom", yshift=-4 if upper else 4,
+                                font=dict(size=13, color="#333"), row=r, col=1)
     fig3.add_vline(row=r, col=1, **vline)
     fig3.update_yaxes(title=dict(text=f"{ytitle}<br><sub>{unit}</sub>", font=dict(size=13)), row=r, col=1,
                       gridcolor="#eee", rangemode="tozero", automargin=False, tickformat="~s")
 fig3.update_xaxes(type="log", range=[lo, hi], exponentformat="power", showgrid=True, gridcolor="#eee", dtick=1)
 fig3.update_xaxes(title="Agonist concentration (nM)", row=5, col=1)
 fig3.update_layout(height=1000, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
-                   margin=MARGIN | dict(b=95), legend=LEGEND_BELOW | dict(yref="container", y=0.01, yanchor="bottom"))
+                   margin=MARGIN, showlegend=False)   # lines labelled directly in the panels
 if (~camp_steady).any():
     fig3.add_vrect(x0=x[~camp_steady].min(), x1=x[~camp_steady].max(), row=5, col=1,
                    fillcolor="rgba(236,70,71,0.08)", line_width=0)
