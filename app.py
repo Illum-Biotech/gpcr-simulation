@@ -336,7 +336,7 @@ fig1.update_layout(height=400, plot_bgcolor="white", paper_bgcolor="white", font
 box1.plotly_chart(fig1, width="stretch")
 
 box2.markdown("<div class='sec-title'>Concentration–response</div>"
-              "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3</div>",
+              "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3; cAMP (purple) as % of its own maximum, as in the combined cascade chart</div>",
               unsafe_allow_html=True)
 fig2 = go.Figure()
 contrib_s2 = 100 * f[:, 2] * a2                 # response from receptors in S2
@@ -357,6 +357,11 @@ fig2.add_trace(go.Scatter(x=x, y=contrib_s3, mode="lines", name="Contribution of
 fig2.add_trace(go.Scatter(x=x, y=act, mode="lines", name="Total response",
                           line=dict(color="#000000", width=2.5),
                           hovertemplate="total: %{y:.2f} %<extra></extra>"))
+_camp_max2 = float(np.max(camp))                # cAMP as % of its own maximum, as in "cAMP cascade, combined"
+fig2.add_trace(go.Scatter(x=x, y=100 * camp / _camp_max2 if _camp_max2 > 0 else 0 * camp, customdata=camp,
+                          mode="lines", name=f"cAMP (% of max, {fmt_conc(_camp_max2)})",
+                          line=dict(color=CAMP_COLORS["camp"], width=2.5),
+                          hovertemplate="cAMP: %{y:.1f} % of max (%{customdata:,.3s} nM)<extra></extra>"))
 fig2.add_vline(**vline)
 fig2.update_layout(height=420, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
                    margin=MARGIN, xaxis=XAX,
