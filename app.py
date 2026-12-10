@@ -205,9 +205,20 @@ def fmt_conc(nm, sig=2):
     return f"{nm:g} nM"
 
 
+def fmol_mg(n):
+    """Receptors per cell -> fmol per mg total cell protein (protein_per_cell_pg in assumptions.csv)."""
+    return n / 6.02214076e8 / (m.CAMP["protein_per_cell_pg"] * 1e-9)
+
+
+def fmt_fmol(n):
+    v = float(f"{fmol_mg(n):.2g}")
+    return f"{v:,g} fmol/mg"
+
+
 def fmt_count(v):
     n = float(f"{10 ** v:.2g}")
-    return f"{n / 1e6:g} M" if n >= 1e6 else (f"{n / 1e3:g} k" if n >= 1e3 else f"{n:g}")
+    txt = f"{n / 1e6:g} M" if n >= 1e6 else (f"{n / 1e3:g} k" if n >= 1e3 else f"{n:g}")
+    return f"{txt} ({fmt_fmol(10 ** v)})"
 
 
 def gpcr_agent_controls():
@@ -482,7 +493,7 @@ box4 = main2.container(border=True)
 box3 = main2.container(border=True)
 box3.markdown("<div class='sec-title'>cAMP cascade absolute values</div>"
               f"<div class='sec-sub'>Per cell and as concentration (nM, cell volume {P['cell_volume_pL']:g} pL), for the receptor activity at each agonist concentration; cAMP after {INC:g} min incubation (steady state where reached) · "
-              f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
+              f"{receptors:,.0f} receptors/cell ({fmt_fmol(receptors)})</div>", unsafe_allow_html=True)
 HEADROOM = 1.25   # every y-axis runs to 125 % of its panel's maximum, so the panels separate visually
 fig3 = make_subplots(rows=5, cols=1, shared_xaxes=True, vertical_spacing=0.05,
                      specs=[[{"secondary_y": True}], [{}], [{"secondary_y": True}], [{}], [{}]])
@@ -551,7 +562,7 @@ box4.markdown("<div class='sec-title'>cAMP cascade, combined</div>"
               f"<div class='sec-sub'>Each line as % of its own maximum: GPCR activation, dotted (max {act_max:.1f} %), active G proteins (max {g_max:,.0f}/cell), "
               f"G protein / AC complexes (max {c_max:,.0f}/cell), cAMP after {INC:g} min (max {fmt_conc(camp_max)}), "
               f"GloSensor-22F, dashed, background-subtracted (max {float(glo.max()):,.3g}-fold over basal) · "
-              f"{receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
+              f"{receptors:,.0f} receptors/cell ({fmt_fmol(receptors)})</div>", unsafe_allow_html=True)
 fig4 = go.Figure()
 fig4.add_trace(go.Scatter(x=x, y=act_n, customdata=act, mode="lines", name="GPCR activation",
                           line=dict(color="#222", width=2, dash="dot"), legendrank=1,
@@ -602,7 +613,7 @@ def cascade_svg():
                        abs(ss[f"p{i}"] - snap(float(np.log10(pre[f"p{i}"])))) < 1e-6 for i in (1, 2, 3))
     agent_name = ss.agent_preset + ("" if same else " (modified)")
     box(xs[0], Y, bw, BH, "#333", "Receptor", [
-        f"{receptors:,.0f} per cell", f"Intrinsic efficacy (APO): {apo_act:.3g} %",
+        f"{receptors:,.0f} per cell ({fmt_fmol(receptors)})", f"Intrinsic efficacy (APO): {apo_act:.3g} %",
         f"Agonist: {agent_name}"] +
         [f"Potency {i}: {fmt_conc(pot[i - 1])} · ε_{i}: {100 * eff[i - 1]:.0f} %" for i in (1, 2, 3)] +
         [f"ε_tot (ε_1·ε_2·ε_3): {100 * float(np.prod(eff)):.3g} %",
@@ -653,7 +664,7 @@ def cascade_svg():
 
 
 box5.markdown(f"<div class='sec-title'>cAMP cascade: scheme and assumptions</div>"
-              f"<div class='sec-sub'>At {fmt_conc(c_sel)} agonist · {receptors:,.0f} receptors/cell</div>", unsafe_allow_html=True)
+              f"<div class='sec-sub'>At {fmt_conc(c_sel)} agonist · {receptors:,.0f} receptors/cell ({fmt_fmol(receptors)})</div>", unsafe_allow_html=True)
 _svg = base64.b64encode(cascade_svg().encode()).decode()
 box5.markdown(f"<img src='data:image/svg+xml;base64,{_svg}' style='width:100%' alt='cAMP cascade scheme'/>",
               unsafe_allow_html=True)
@@ -675,7 +686,7 @@ SENS_N = 120                                     # agonist concentrations per cu
 
 def sens_panels():
     """Panels of both sensitivity tabs: (key, label, unit, x values, current value); GPCR, Gαs, AC first."""
-    panels = [("receptors", "GPCR expression", "receptors / cell", [10 ** v for v in E_GRID[::max(1, len(E_GRID) // 16)]], receptors)]
+    panels = [("receptors", "GPCR expression", f"receptors / cell; 10⁴ = {fmt_fmol(1e4)}", [10 ** v for v in E_GRID[::max(1, len(E_GRID) // 16)]], receptors)]
     top_row = ["gs_copies_per_cell", "ac_copies_per_cell"]   # first row: GPCR, Gαs, AC expression
     for r in sorted(CS.itertuples(), key=lambda r_: (top_row.index(r_.assumption) if r_.assumption in top_row else 99)):
         opts = CS_OPTS[r.assumption]

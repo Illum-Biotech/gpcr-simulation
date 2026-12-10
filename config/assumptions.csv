@@ -14,3 +14,4 @@ glosensor_ec50_uM,9,cAMP concentration giving half-maximal GloSensor-22F lumines
 glosensor_fold_max,500,Maximal GloSensor-22F luminescence over basal at saturating cAMP (fold),"Promega GloSensor cAMP Assay Technical Manual TM076: up to 500-fold change in light output"
 glosensor_hill,1,Hill slope of the GloSensor-22F response to cAMP,Model assumption (single cAMP-binding step; no slope reported by Promega)
 camp_effect_threshold_uM,10,cAMP concentration above which the biological effect is assumed to set in (µM); shaded in the charts,Christoph (model assumption)
+protein_per_cell_pg,265,"Total protein per HEK293 cell (pg); converts receptors per cell to fmol/mg protein","Derived from ~8×10^7 ubiquitin copies per HEK293 cell = ~500 pmol/mg protein (Clague, Heride & Urbé, Trends Cell Biol 2015; BioNumbers 111554); HeLa ~150 pg (BioNumbers 109385). Binding assays on membrane preparations give higher fmol/mg"
