@@ -87,6 +87,38 @@ h1.app-title { font-size: 2.1rem; font-weight: 700; margin: 0 0 0.1rem; padding:
     border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.4rem 0.8rem; margin: 0.6rem 0 0.9rem; background: #fff;
     font-size: 1rem; }
 [class*="st-key-ctl"] .apo-val { font-size: 1.6rem; font-weight: 650; }
+
+/* ---------- tablets and phones (layout switches by screen width, desktop unchanged) ---------- */
+@media (max-width: 1280px) {
+  .block-container { padding-left: 1.2rem; padding-right: 1.2rem; }
+  /* controls above the charts; result cards below the charts */
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-ctl"]),
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-lay_cards) { flex-wrap: wrap; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-ctl"]) > [data-testid="stColumn"],
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-lay_cards) > [data-testid="stColumn"] {
+      flex: 1 1 100% !important; width: 100% !important; min-width: 100% !important; }
+  .st-key-lay_cards [data-testid="stMarkdownContainer"] {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); column-gap: 0.6rem; }
+  /* sensitivity tabs: two panels per row */
+  [class*="st-key-lay_sens"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
+  [class*="st-key-lay_sens"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+      flex: 1 1 calc(50% - 1rem) !important; min-width: calc(50% - 1rem) !important; }
+}
+@media (max-width: 1000px) {
+  /* tablets in portrait and phones: state bars and efficacy bars stacked */
+  .st-key-lay_top_l [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
+  .st-key-lay_top_l [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+      flex: 1 1 100% !important; min-width: 100% !important; }
+}
+@media (max-width: 760px) {
+  /* phones: one panel per row */
+  [class*="st-key-lay_sens"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+      flex: 1 1 100% !important; min-width: 100% !important; }
+  h1.app-title { font-size: 1.6rem; }
+  .card .v { font-size: 1.4rem; }
+}
+/* touch screens: no Plotly toolbar (it covers the charts and is hard to hit) */
+@media (hover: none) { .modebar-container { display: none !important; } }
 </style>""", unsafe_allow_html=True)
 
 
@@ -315,25 +347,99 @@ g_sel, ac_sel, camp_sel, steady_sel = float(_g[0]), float(_c[0]), float(_camp[0]
 glo = m.glosensor(camp, P)                      # typical intracellular cAMP sensor luminescence, fold over basal
 glo_sel = float(m.glosensor(camp_sel, P))
 EFFECT_NM = 1000 * P["camp_effect_threshold_uM"]   # cAMP level where the biological effect sets in
-_eff = camp >= EFFECT_NM
-EFFECT_X0 = float(x[_eff].min()) if _eff.any() else None   # lowest agonist concentration reaching it
+def _effect_segments(xs, cs, thr):
+    """Agonist ranges where cAMP ≥ thr, edges interpolated on log scales; works for rising and falling cAMP."""
+    xs, cs = np.asarray(xs, float), np.asarray(cs, float)
+    on = cs >= thr
+    lx, lc, lt = np.log10(xs), np.log10(np.maximum(cs, 1e-30)), np.log10(thr)
+
+    def edge(i):                       # crossing between grid points i and i+1
+        f = (lt - lc[i]) / (lc[i + 1] - lc[i]) if lc[i + 1] != lc[i] else 0.5
+        return float(10 ** (lx[i] + f * (lx[i + 1] - lx[i])))
+    segs, i, n = [], 0, len(xs)
+    while i < n:
+        if on[i]:
+            j = i
+            while j + 1 < n and on[j + 1]:
+                j += 1
+            x0 = float(xs[0]) if i == 0 else edge(i - 1)
+            x1 = float(xs[-1]) if j == n - 1 else edge(j)
+            segs.append((x0, x1, i == 0, j == n - 1))
+            i = j + 1
+        else:
+            i += 1
+    return segs
+
+
+EFFECT_SEGS = _effect_segments(x, camp, EFFECT_NM)
 EFFECT_FILL = "rgba(236,70,71,0.10)"
-EFFECT_NAME = (f"cAMP ≥ {fmt_conc(EFFECT_NM)} (effect) from {fmt_conc(EFFECT_X0)} agonist" if EFFECT_X0
+
+
+def _seg_text(x0, x1, at_lo, at_hi):
+    if at_lo and at_hi:
+        return "at all agonist concentrations"
+    if at_lo:
+        return f"up to {fmt_conc(x1)} agonist"
+    if at_hi:
+        return f"from {fmt_conc(x0)} agonist"
+    return f"{fmt_conc(x0)}–{fmt_conc(x1)} agonist"
+
+
+EFFECT_NAME = (f"cAMP ≥ {fmt_conc(EFFECT_NM)} (effect) " + ", ".join(_seg_text(*s_) for s_ in EFFECT_SEGS) if EFFECT_SEGS
                else f"cAMP ≥ {fmt_conc(EFFECT_NM)} (effect): not reached")
 
 
 def add_effect_zone(fig, rows=(None,), layer="below"):
     """Shade agonist concentrations at which cAMP ≥ the effect threshold; one legend entry for it."""
-    if EFFECT_X0 is not None:
-        for r_ in rows:
-            kw = dict(row=r_, col=1) if r_ else {}
-            fig.add_vrect(x0=EFFECT_X0, x1=float(x[-1]), fillcolor=EFFECT_FILL, line_width=0, layer=layer, **kw)
-            fig.add_vline(x=EFFECT_X0, line=dict(color="#d64545", width=1.5), **kw)
+    for r_ in rows:
+        kw = dict(row=r_, col=1) if r_ else {}
+        for x0, x1, at_lo, at_hi in EFFECT_SEGS:
+            fig.add_vrect(x0=x0, x1=x1, fillcolor=EFFECT_FILL, line_width=0, layer=layer, **kw)
+            for xe, is_end in ((x0, at_lo), (x1, at_hi)):
+                if not is_end:
+                    fig.add_vline(x=xe, line=dict(color="#d64545", width=1.5), **kw)
     fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=EFFECT_NAME, hoverinfo="skip",
                              marker=dict(symbol="square", size=14, color=EFFECT_FILL, line=dict(color="#d64545", width=1.5))),
                   **(dict(row=rows[-1], col=1) if rows[-1] else {}))
 
 # ---------------------------------------------------------------- layout
+# ---------------------------------------------------------------- phones: compact charts
+_UA = (st.context.headers.get("User-Agent") or "") if hasattr(st, "context") else ""
+PHONE = bool(re.search(r"iPhone|iPod|Android.*Mobile|Windows Phone", _UA))
+
+
+def _phone_fig(fig):
+    """On phones: narrow margins, one legend entry per line under the chart, fewer x ticks."""
+    lay = fig.layout
+    for t in fig.data:
+        if t.name and t.name.startswith("Typical intracellular cAMP sensor"):
+            t.name = "cAMP sensor" + t.name[len("Typical intracellular cAMP sensor"):].replace("<br>", " ")
+    n_leg = sum(1 for t in fig.data if t.name and t.showlegend is not False)
+    show_leg = lay.showlegend is not False and n_leg > 1
+    for k in list(lay.to_plotly_json()):
+        if k.startswith("xaxis") and getattr(lay[k], "type", None) == "log" and lay[k].dtick in (1, "1"):
+            lay[k].dtick = 2
+    multi = "yaxis2" in lay.to_plotly_json()          # subplot / dual-axis panels keep their own side margins
+    side = {} if multi else dict(l=50, r=12)
+    mt = lay.margin.t if lay.margin.t is not None else 20
+    h = lay.height or 400
+    if show_leg:
+        extra = 18 * n_leg + 10
+        fig.update_layout(legend=dict(orientation="h", x=0, xanchor="left", y=0.005, yref="container", yanchor="bottom",
+                                      entrywidth=1, entrywidthmode="fraction", font=dict(size=11)),
+                          margin=dict(**side, t=mt, b=70 + extra), height=h + extra - ((lay.margin.b or 0) - 70 if (lay.margin.b or 0) > 70 else 0))
+    elif side:
+        fig.update_layout(margin=side)
+    return fig
+
+
+def plot(where, fig, **kw):
+    """st.plotly_chart, made compact on phones; unchanged on desktop and tablets."""
+    if PHONE:
+        fig = _phone_fig(go.Figure(fig))
+    return where.plotly_chart(fig, **kw)
+
+
 FONT = dict(family="Source Sans Pro, sans-serif", size=14, color="#333")
 
 
@@ -370,7 +476,7 @@ app_eff = 100 * (glo_hi - 1) / (P["glosensor_fold_max"] - 1)   # apparent effica
 e_tot_pct = 100 * float(np.prod(eff))
 
 top_l, top_r = main1.columns([8, 3], gap="small")
-with top_l.container(border=True):
+with top_l.container(border=True, key="lay_top_l"):
     col1, col1b = st.columns([5, 3], gap="large")
     with col1:
         st.select_slider("Agonist concentration", options=C_GRID, key="conc", format_func=fmt_nM)
@@ -388,7 +494,7 @@ with top_l.container(border=True):
                           paper_bgcolor="white", font=FONT, showlegend=False,
                           margin=dict(l=10, r=10, t=10, b=10),
                           yaxis=dict(title="% of receptors", range=[0, 105], gridcolor="#eee", zeroline=False))
-        st.plotly_chart(bar, width="stretch")
+        plot(st, bar, width="stretch")
         st.markdown(card("Total GPCR activity, % of theoretical maximum", f"{act_sel:.1f} %",
                          sub=f"at {fmt_nM(ss.conc)} agonist", delta=f"{act_sel - apo_act:+.1f} vs APO"),
                     unsafe_allow_html=True)
@@ -408,8 +514,8 @@ with top_l.container(border=True):
         eb.update_layout(height=300, bargap=0.35, plot_bgcolor="white", paper_bgcolor="white", font=FONT,
                          showlegend=False, margin=dict(l=10, r=10, t=10, b=10),
                          yaxis=dict(title="%", range=[0, 112], gridcolor="#eee", zeroline=False))
-        st.plotly_chart(eb, width="stretch")
-with top_r.container(border=True):
+        plot(st, eb, width="stretch")
+with top_r.container(border=True, key="lay_cards"):
     e_act = m.ec50(x, act)
     e_prod = m.ec50(x, camp)                  # cAMP produced (concentration after incubation)
     html = ""
@@ -444,7 +550,7 @@ fig1.update_layout(height=400, plot_bgcolor="white", paper_bgcolor="white", font
                    margin=MARGIN,
                    xaxis=XAX, yaxis=dict(title="% of receptors", range=[-2, 102], gridcolor="#eee", automargin=False),
                    legend=LEGEND_BELOW)
-box1.plotly_chart(fig1, width="stretch")
+plot(box1, fig1, width="stretch")
 
 box2.markdown("<div class='sec-title'>Concentration–response</div>"
               "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3; cAMP (purple) as % of its own maximum, as in the combined cascade chart; typical intracellular cAMP sensor luminescence (dashed, background-subtracted) as % of its maximum</div>",
@@ -475,7 +581,7 @@ fig2.add_trace(go.Scatter(x=x, y=100 * camp / _camp_max2 if _camp_max2 > 0 else 
                           hovertemplate="cAMP: %{y:.1f} % of max (%{customdata:,.3s} nM)<extra></extra>"))
 _glo_rng = float(glo.max() - glo.min())         # typical intracellular cAMP sensor signal, background-subtracted, % of its maximum
 fig2.add_trace(go.Scatter(x=x, y=100 * (glo - glo.min()) / _glo_rng if _glo_rng > 0 else 0 * glo, customdata=glo,
-                          mode="lines", name=f"Typical intracellular cAMP sensor (% of max, {float(glo.max()):,.3g}-fold)",
+                          mode="lines", name=f"Typical intracellular cAMP sensor<br>(% of max, {float(glo.max()):,.3g}-fold)",
                           line=dict(color="#c2185b", width=2.5, dash="dash"),
                           hovertemplate="cAMP sensor: %{y:.1f} % of max (%{customdata:,.3g}-fold)<extra></extra>"))
 add_effect_zone(fig2, layer="above")   # drawn over the S2/S3 fills, light enough to keep them visible
@@ -486,7 +592,7 @@ fig2.update_layout(height=490, plot_bgcolor="white", paper_bgcolor="white", font
                               automargin=False),
                    legend={**LEGEND_BELOW, "traceorder": "normal", "yref": "container", "y": 0.01, "yanchor": "bottom",
                            "entrywidth": 0.5, "entrywidthmode": "fraction"})   # two entries per row, three rows
-box2.plotly_chart(fig2, width="stretch")
+plot(box2, fig2, width="stretch")
 
 box5 = main2.container(border=True)   # order on the cAMP tab: scheme, combined, absolute values
 box4 = main2.container(border=True)
@@ -541,7 +647,7 @@ fig3.update_layout(height=1080, plot_bgcolor="white", paper_bgcolor="white", fon
                    margin=MARGIN | dict(b=70), showlegend=True,   # lines labelled directly; legend: effect zone only
                    legend=LEGEND_BELOW | dict(yref="container", y=0.01, yanchor="bottom"))
 add_effect_zone(fig3, rows=(1, 2, 3, 4, 5))
-box3.plotly_chart(fig3, width="stretch")
+plot(box3, fig3, width="stretch")
 if (~camp_steady).any():
     box3.caption(f"⚠ At the highest agonist concentrations cAMP production reaches the total PDE capacity "
                  f"({m.camp_derived(P)['vmax_nM_s']:,.0f} nM/s), so cAMP has not reached a steady state; the value "
@@ -581,7 +687,7 @@ add_effect_zone(fig4)
 fig4.update_layout(height=460, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
                    margin=MARGIN | dict(b=70), xaxis=XAX, legend=LEGEND_BELOW | dict(yref="container", y=0.01, yanchor="bottom"),
                    yaxis=dict(title="% of maximum", range=[-2, 102], gridcolor="#eee", automargin=False))
-box4.plotly_chart(fig4, width="stretch")
+plot(box4, fig4, width="stretch")
 
 # Schematic of the cAMP cascade, drawn from the live config values and the current settings
 def cascade_svg():
@@ -716,7 +822,7 @@ with tab3:
         e_act_s = m.ec50(xs_s, act_s)
         params_key = params_cache_key()
         panels = sens_panels()
-        cols = st.columns(3, gap="medium")
+        cols = st.container(key="lay_sens_ec50").columns(3, gap="medium")
         with st.spinner("Computing EC50 sweeps …"):
             for i, (key_, label_, unit_, vals_, now_) in enumerate(panels):
                 e_camp_s, e_glo_s = sensitivity(params_key, tuple(np.round(act_s, 12)), receptors, key_, tuple(vals_))
@@ -742,7 +848,7 @@ with tab3:
                                              exponentformat="power"))   # 0.001 – 1000 nM on every panel
                 with cols[i % 3].container(border=True):
                     st.markdown(f"<div class='sec-title'>{label_}</div>", unsafe_allow_html=True)
-                    st.plotly_chart(fig, width="stretch", key=f"sens_{key_}")
+                    plot(st, fig, width="stretch", key=f"sens_{key_}")
         # typical intracellular cAMP sensor response curve: luminescence vs cAMP, 10 nM – 1 mM (parameters: config/assumptions.csv)
         c_glo = np.logspace(1, 6, 250)
         f_glo = m.glosensor(c_glo, P)
@@ -767,7 +873,7 @@ with tab3:
                            yaxis=dict(title="Luminescence (fold over basal)", gridcolor="#eee", rangemode="tozero"))
         with cols[len(panels) % 3].container(border=True):
             st.markdown("<div class='sec-title'>Typical intracellular cAMP sensor: response to cAMP</div>", unsafe_allow_html=True)
-            st.plotly_chart(figg, width="stretch", key="sens_glosensor")
+            plot(st, figg, width="stretch", key="sens_glosensor")
             st.markdown(f"<div class='note'>fold = 1 + ({P['glosensor_fold_max']:g} − 1) · c<sup>h</sup> / (c<sup>h</sup> + EC50<sup>h</sup>), "
                         f"EC50 {fmt_conc(k_glo)}, h = {P['glosensor_hill']:g} (config/assumptions.csv)</div>", unsafe_allow_html=True)
 
@@ -788,7 +894,7 @@ with tab4:
                 "cascade parameters, so they are flat.</div>", unsafe_allow_html=True)
     if tab4.open:
         params_key = params_cache_key()
-        cols = st.columns(3, gap="medium")
+        cols = st.container(key="lay_sens_eff").columns(3, gap="medium")
         with st.spinner("Computing efficacy sweeps …"):
             for i, (key_, label_, unit_, vals_, now_) in enumerate(sens_panels()):
                 app_s = efficacy_sweep(params_key, round(float(act_hi) / 100, 12), receptors, key_, tuple(vals_))
@@ -810,7 +916,7 @@ with tab4:
                                   yaxis=dict(title="% (at high agonist)", range=[0, 105], gridcolor="#eee"))
                 with cols[i % 3].container(border=True):
                     st.markdown(f"<div class='sec-title'>{label_}</div>", unsafe_allow_html=True)
-                    st.plotly_chart(fig, width="stretch", key=f"senseff_{key_}")
+                    plot(st, fig, width="stretch", key=f"senseff_{key_}")
 
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)
