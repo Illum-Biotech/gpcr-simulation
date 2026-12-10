@@ -63,7 +63,7 @@ h1.app-title { font-size: 2.1rem; font-weight: 700; margin: 0 0 0.1rem; padding:
 .app-sub { color: #666; font-size: 0.95rem; margin-bottom: 1.2rem; }
 .sec-title { font-size: 1.15rem; font-weight: 650; color: #191919; margin: 0 0 0.2rem; }
 .sec-sub { font-size: 0.85rem; color: #777; margin-bottom: 0.2rem; }
-.card { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem;
+.card { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem;
     border: 1px solid #e3e3e3; border-radius: 0.6rem; padding: 0.7rem 1rem; margin-bottom: 0.6rem;
     background: #fff; }
 .card .k { font-size: 0.95rem; color: #444; line-height: 1.25; }
@@ -391,6 +391,9 @@ with top_l.container(border=True):
                           margin=dict(l=10, r=10, t=10, b=10),
                           yaxis=dict(title="% of receptors", range=[0, 105], gridcolor="#eee", zeroline=False))
         st.plotly_chart(bar, width="stretch")
+        st.markdown(card("Total GPCR activity, % of theoretical maximum", f"{act_sel:.1f} %",
+                         sub=f"at {fmt_nM(ss.conc)} agonist", delta=f"{act_sel - apo_act:+.1f} vs APO"),
+                    unsafe_allow_html=True)
     with col1b:
         st.markdown(f"<div class='sec-title'>Efficacy at {fmt_conc(HIGH_NM)} agonist</div>"
                     "<div class='sec-sub'>ε<sub>tot</sub> = ε<sub>1</sub>·ε<sub>2</sub>·ε<sub>3</sub>; "
@@ -411,8 +414,7 @@ with top_l.container(border=True):
 with top_r.container(border=True):
     e_act = m.ec50(x, act)
     e_prod = m.ec50(x, camp)                  # cAMP produced (concentration after incubation)
-    html = card("Total response, GPCR activation", f"{act_sel:.1f} %", sub="% of theoretical maximum",
-                delta=f"{act_sel - apo_act:+.1f} vs APO")
+    html = ""
     html += card("EC50, GPCR activation", f"{e_act:.3g} nM" if e_act else "–",
                  sub=None if e_act else "none or biphasic")
     html += card("EC50, cAMP production", f"{e_prod:.3g} nM" if e_prod else "–",
