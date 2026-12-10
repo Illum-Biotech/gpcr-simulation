@@ -245,7 +245,7 @@ def gpcr_agent_controls():
     row("GPCR expression", "receptors / cell").select_slider(
         "GPCR expression (tab 1)", options=E_GRID, key="expr_t1", format_func=fmt_count,
         on_change=_expr_from_t1, label_visibility="collapsed")
-    row("Sensor EC50", "cAMP, GloSensor-22F").select_slider(
+    row("Sensor EC50").select_slider(
         "Sensor EC50 (tab 1)", options=GLO_GRID, key="glo_t1", format_func=fmt_glo,
         on_change=_glo_from_t1, label_visibility="collapsed")
 
