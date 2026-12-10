@@ -239,16 +239,14 @@ def gpcr_agent_controls():
     row("S2 activity", "% of S3").slider("S2 activity", 0.0, 100.0, step=1.0, key="a2", format="%.0f %%",
                                          label_visibility="collapsed")
 
-    dist = ", ".join(f"{s_}: {100 * v:.3g} %" for s_, v in zip(m.STATES, apo))
-    st.markdown(f"<div class='note'>State distribution (APO): {dist}.</div>", unsafe_allow_html=True)
     st.markdown(f"<div class='apo-box' title='% of theoretical maximum (all receptors in S3)'>"
                 f"<span>APO intrinsic activity</span><span class='apo-val'>{apo_act:.3g} %</span></div>",
                 unsafe_allow_html=True)
     row("GPCR expression", "receptors / cell").select_slider(
         "GPCR expression (tab 1)", options=E_GRID, key="expr_t1", format_func=fmt_count,
         on_change=_expr_from_t1, label_visibility="collapsed")
-    row("GloSensor EC50", "cAMP, GloSensor-22F").select_slider(
-        "GloSensor EC50 (tab 1)", options=GLO_GRID, key="glo_t1", format_func=fmt_glo,
+    row("Sensor EC50", "cAMP, GloSensor-22F").select_slider(
+        "Sensor EC50 (tab 1)", options=GLO_GRID, key="glo_t1", format_func=fmt_glo,
         on_change=_glo_from_t1, label_visibility="collapsed")
 
     st.markdown("<div class='box-title'>2 · Agent</div>", unsafe_allow_html=True)
