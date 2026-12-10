@@ -647,8 +647,8 @@ with tab3:
                 with cols[i % 3].container(border=True):
                     st.markdown(f"<div class='sec-title'>{label_}</div>", unsafe_allow_html=True)
                     st.plotly_chart(fig, width="stretch", key=f"sens_{key_}")
-        # GloSensor-22F response curve: luminescence vs cAMP, 10 nM – 100 µM (parameters: config/assumptions.csv)
-        c_glo = np.logspace(1, 5, 200)
+        # GloSensor-22F response curve: luminescence vs cAMP, 10 nM – 1 mM (parameters: config/assumptions.csv)
+        c_glo = np.logspace(1, 6, 250)
         f_glo = m.glosensor(c_glo, P)
         k_glo = 1000 * P["glosensor_ec50_uM"]
         figg = go.Figure()
@@ -666,7 +666,7 @@ with tab3:
         figg.update_layout(height=300, plot_bgcolor="white", paper_bgcolor="white", font=dict(FONT, size=12),
                            margin=dict(l=60, r=15, t=20, b=10), showlegend=True, hovermode="x unified",
                            legend=dict(orientation="h", x=0, y=1.12, yanchor="bottom", font=dict(size=11)),
-                           xaxis=dict(title="cAMP (nM)", type="log", range=[1, 5], dtick=1, gridcolor="#eee",
+                           xaxis=dict(title="cAMP (nM)", type="log", range=[1, 6], dtick=1, gridcolor="#eee",
                                       exponentformat="power"),
                            yaxis=dict(title="Luminescence (fold over basal)", gridcolor="#eee", rangemode="tozero"))
         with cols[len(panels) % 3].container(border=True):
