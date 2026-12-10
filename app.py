@@ -43,7 +43,7 @@ def snap_g(grid, v):
 
 
 E_GRID = log_grid(m.CAMP["expression_min"], m.CAMP["expression_max"])
-# GloSensor-22F EC50 slider: log grid in µM (range from settings.csv, default 0.1 – 100 µM)
+# typical intracellular cAMP sensor EC50 slider: log grid in µM (range from settings.csv, default 0.1 – 100 µM)
 GLO_GRID = sorted(set(log_grid(m.CAMP.get("glosensor_ec50_min_uM", 0.1), m.CAMP.get("glosensor_ec50_max_uM", 100),
                                step=0.05) + [round(float(np.log10(m.CAMP["glosensor_ec50_uM"])), 4)]))   # preset exactly on the grid
 
@@ -225,7 +225,7 @@ def gpcr_agent_controls():
     """GPCR and Agent controls (left column of the Overview tab)."""
     st.button("Preset", key="preset_t1", on_click=_preset_tab1,
               help="Put the sliders on this tab back to the values of the selected GPCR and ligand "
-                   "(GPCR expression and GloSensor EC50 to their start values); the drop-down choices stay")
+                   "(GPCR expression and sensor EC50 to their start values); the drop-down choices stay")
     st.markdown("<div class='box-title'>1 · GPCR</div>", unsafe_allow_html=True)
     row("GPCR").selectbox("GPCR", list(m.APO_PRESETS), key="apo_preset", on_change=load_apo,
                           label_visibility="collapsed")
@@ -279,8 +279,8 @@ def camp_controls():
     st.button("Reset", key="reset_params", on_click=_reset_params, help="Put all cascade sliders back to their preset values")
     row("GPCR expression", "receptors / cell").select_slider(
         "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
-    row("GloSensor EC50", "cAMP, GloSensor-22F").select_slider(
-        "GloSensor EC50", options=GLO_GRID, key="glo", format_func=fmt_glo, label_visibility="collapsed")
+    row("Sensor EC50", "typical intracellular cAMP sensor").select_slider(
+        "Sensor EC50", options=GLO_GRID, key="glo", format_func=fmt_glo, label_visibility="collapsed")
     for r in CS.itertuples():
         row(r.label, r.unit).select_slider(r.label, options=CS_OPTS[r.assumption], key="cp_" + r.assumption,
                                            format_func=fmt_param, label_visibility="collapsed")
@@ -312,7 +312,7 @@ f_sel = m.distribution(c_sel, apo, eff, pot)[0]
 act_sel = 100 * m.activity(f_sel, a2)
 _g, _c, _camp, _st = m.camp_cascade([act_sel / 100], receptors, p=P)
 g_sel, ac_sel, camp_sel, steady_sel = float(_g[0]), float(_c[0]), float(_camp[0]), bool(_st[0])
-glo = m.glosensor(camp, P)                      # GloSensor-22F luminescence, fold over basal
+glo = m.glosensor(camp, P)                      # typical intracellular cAMP sensor luminescence, fold over basal
 glo_sel = float(m.glosensor(camp_sel, P))
 EFFECT_NM = 1000 * P["camp_effect_threshold_uM"]   # cAMP level where the biological effect sets in
 _eff = camp >= EFFECT_NM
@@ -395,7 +395,7 @@ with top_l.container(border=True):
     with col1b:
         st.markdown(f"<div class='sec-title'>Efficacy at {fmt_conc(HIGH_NM)} agonist</div>"
                     "<div class='sec-sub'>ε<sub>tot</sub> = ε<sub>1</sub>·ε<sub>2</sub>·ε<sub>3</sub>; "
-                    "GPCR activity, % of theoretical maximum; apparent efficacy = GloSensor-22F signal, "
+                    "GPCR activity, % of theoretical maximum; apparent efficacy = typical intracellular cAMP sensor signal, "
                     "% of the sensor's full range</div>", unsafe_allow_html=True)
         eb = go.Figure(go.Bar(
             x=["ConfoSeq<br>ε<sub>tot</sub>", "max GPCR<br>activity", "apparent<br>Efficacy"],
@@ -418,7 +418,7 @@ with top_r.container(border=True):
     html += card("EC50, cAMP production", f"{e_prod:.3g} nM" if e_prod else "–",
                  sub="of the cAMP concentration curve" if e_prod else "flat or biphasic")
     e_glo = m.ec50(x, glo)
-    html += card("EC50, GloSensor-22F (apparent)", f"{e_glo:.3g} nM" if e_glo else "–",
+    html += card("EC50, typical intracellular cAMP sensor (apparent)", f"{e_glo:.3g} nM" if e_glo else "–",
                  sub=(f"signal {glo_sel:,.3g}-fold over basal here, max {float(glo.max()):,.3g}-fold"
                       if e_glo else "flat or biphasic"))
     html += card("cAMP concentration", fmt_conc(camp_sel, 3),
@@ -447,7 +447,7 @@ fig1.update_layout(height=400, plot_bgcolor="white", paper_bgcolor="white", font
 box1.plotly_chart(fig1, width="stretch")
 
 box2.markdown("<div class='sec-title'>Concentration–response</div>"
-              "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3; cAMP (purple) as % of its own maximum, as in the combined cascade chart; GloSensor-22F luminescence (dashed, background-subtracted) as % of its maximum</div>",
+              "<div class='sec-sub'>Total response and the contributions of receptors in S2 and S3; cAMP (purple) as % of its own maximum, as in the combined cascade chart; typical intracellular cAMP sensor luminescence (dashed, background-subtracted) as % of its maximum</div>",
               unsafe_allow_html=True)
 fig2 = go.Figure()
 contrib_s2 = 100 * f[:, 2] * a2                 # response from receptors in S2
@@ -473,11 +473,11 @@ fig2.add_trace(go.Scatter(x=x, y=100 * camp / _camp_max2 if _camp_max2 > 0 else 
                           mode="lines", name=f"cAMP (% of max, {fmt_conc(_camp_max2)})",
                           line=dict(color=CAMP_COLORS["camp"], width=2.5),
                           hovertemplate="cAMP: %{y:.1f} % of max (%{customdata:,.3s} nM)<extra></extra>"))
-_glo_rng = float(glo.max() - glo.min())         # GloSensor-22F signal, background-subtracted, % of its maximum
+_glo_rng = float(glo.max() - glo.min())         # typical intracellular cAMP sensor signal, background-subtracted, % of its maximum
 fig2.add_trace(go.Scatter(x=x, y=100 * (glo - glo.min()) / _glo_rng if _glo_rng > 0 else 0 * glo, customdata=glo,
-                          mode="lines", name=f"GloSensor-22F (% of max, {float(glo.max()):,.3g}-fold)",
+                          mode="lines", name=f"Typical intracellular cAMP sensor (% of max, {float(glo.max()):,.3g}-fold)",
                           line=dict(color="#c2185b", width=2.5, dash="dash"),
-                          hovertemplate="GloSensor-22F: %{y:.1f} % of max (%{customdata:,.3g}-fold)<extra></extra>"))
+                          hovertemplate="cAMP sensor: %{y:.1f} % of max (%{customdata:,.3g}-fold)<extra></extra>"))
 add_effect_zone(fig2, layer="above")   # drawn over the S2/S3 fills, light enough to keep them visible
 fig2.add_vline(**vline)
 fig2.update_layout(height=490, plot_bgcolor="white", paper_bgcolor="white", font=FONT, hovermode="x unified",
@@ -561,7 +561,7 @@ act_n, act_max = _norm(act)
 box4.markdown("<div class='sec-title'>cAMP cascade, combined</div>"
               f"<div class='sec-sub'>Each line as % of its own maximum: GPCR activation, dotted (max {act_max:.1f} %), active G proteins (max {g_max:,.0f}/cell), "
               f"G protein / AC complexes (max {c_max:,.0f}/cell), cAMP after {INC:g} min (max {fmt_conc(camp_max)}), "
-              f"GloSensor-22F, dashed, background-subtracted (max {float(glo.max()):,.3g}-fold over basal) · "
+              f"typical intracellular cAMP sensor, dashed, background-subtracted (max {float(glo.max()):,.3g}-fold over basal) · "
               f"{receptors:,.0f} receptors/cell ({fmt_fmol(receptors)})</div>", unsafe_allow_html=True)
 fig4 = go.Figure()
 fig4.add_trace(go.Scatter(x=x, y=act_n, customdata=act, mode="lines", name="GPCR activation",
@@ -573,8 +573,8 @@ for yv, absv, name, col, fmt in [(g_n, g_act, "Active G proteins", CAMP_COLORS["
     fig4.add_trace(go.Scatter(x=x, y=yv, customdata=absv, mode="lines", name=name, line=dict(color=col, width=2.5),
                               hovertemplate=f"{name}: %{{y:.1f}} % ({fmt})<extra></extra>"))
 fig4.add_trace(go.Scatter(x=x, y=100 * (glo - glo.min()) / _glo_rng if _glo_rng > 0 else 0 * glo, customdata=glo,
-                          mode="lines", name="GloSensor-22F", line=dict(color="#c2185b", width=2.5, dash="dash"),
-                          hovertemplate="GloSensor-22F: %{y:.1f} % (%{customdata:,.3g}-fold over basal)<extra></extra>"))
+                          mode="lines", name="Typical intracellular cAMP sensor", line=dict(color="#c2185b", width=2.5, dash="dash"),
+                          hovertemplate="cAMP sensor: %{y:.1f} % (%{customdata:,.3g}-fold over basal)<extra></extra>"))
 fig4.data = fig4.data[1:] + fig4.data[:1]   # draw the dotted GPCR line on top; legendrank keeps it first in the legend
 fig4.add_vline(**vline)
 add_effect_zone(fig4)
@@ -672,7 +672,7 @@ box5.markdown(f"<img src='data:image/svg+xml;base64,{_svg}' style='width:100%' a
 # ---------------------------------------------------------------- sensitivity tab
 @st.cache_data(show_spinner=False, max_entries=64)
 def sensitivity(params, act_curve, receptors_now, key, values):
-    """EC50s (nM) of the cAMP concentration curve and of the GloSensor-22F signal for each value of one
+    """EC50s (nM) of the cAMP concentration curve and of the typical intracellular cAMP sensor signal for each value of one
     parameter, all others fixed. Returns (cAMP EC50s, GloSensor EC50s)."""
     xs_ = np.logspace(lo, hi, len(act_curve))
     p_ = {k_: (np.asarray(v_, dtype=float) if isinstance(v_, tuple) else v_) for k_, v_ in params}
@@ -705,10 +705,10 @@ def sens_xaxis(key_, label_, unit_):
                 gridcolor="#eee", exponentformat="power" if key_ == "receptors" else "none",
                 tickformat="~s" if key_ != "receptors" else None, dtick=1 if key_ == "receptors" else None)
 with tab3:
-    st.markdown("<div class='sec-sub'>EC50 of GPCR activation, of cAMP production and of the GloSensor-22F signal as each parameter is varied over "
+    st.markdown("<div class='sec-sub'>EC50 of GPCR activation, of cAMP production and of the typical intracellular cAMP sensor signal as each parameter is varied over "
                 "the range of its slider on the cAMP cascade tab, all other parameters at their current values "
                 "(dotted line). GPCR activation does not depend on the cascade parameters, so its EC50 is flat. "
-                "GloSensor-22F: apparent EC50 of the simulated luminescence (sensor EC50 and range in config/assumptions.csv).</div>",
+                "Typical intracellular cAMP sensor: apparent EC50 of the simulated luminescence (sensor EC50 and range in config/assumptions.csv).</div>",
                 unsafe_allow_html=True)
     if tab3.open:
         xs_s = np.logspace(lo, hi, SENS_N)
@@ -728,9 +728,9 @@ with tab3:
                                          name="EC50, cAMP production", line=dict(color=CAMP_COLORS["camp"], width=2.5),
                                          marker=dict(size=5), hovertemplate="cAMP production: %{y:.3g} nM<extra></extra>"))
                 fig.add_trace(go.Scatter(x=vals_, y=[v if v else None for v in e_glo_s], mode="lines+markers",
-                                         name="EC50, GloSensor-22F (apparent)",
+                                         name="EC50, typical intracellular cAMP sensor (apparent)",
                                          line=dict(color="#c2185b", width=2, dash="dash"), marker=dict(size=4),
-                                         hovertemplate="GloSensor-22F: %{y:.3g} nM<extra></extra>"))
+                                         hovertemplate="cAMP sensor: %{y:.3g} nM<extra></extra>"))
                 fig.add_vline(x=now_, line=dict(color="#888", dash="dot", width=1.2))
                 fig.update_layout(height=300, plot_bgcolor="white", paper_bgcolor="white", font=dict(FONT, size=12),
                                   margin=dict(l=60, r=15, t=20, b=10), showlegend=True, hovermode="x unified",
@@ -743,12 +743,12 @@ with tab3:
                 with cols[i % 3].container(border=True):
                     st.markdown(f"<div class='sec-title'>{label_}</div>", unsafe_allow_html=True)
                     st.plotly_chart(fig, width="stretch", key=f"sens_{key_}")
-        # GloSensor-22F response curve: luminescence vs cAMP, 10 nM – 1 mM (parameters: config/assumptions.csv)
+        # typical intracellular cAMP sensor response curve: luminescence vs cAMP, 10 nM – 1 mM (parameters: config/assumptions.csv)
         c_glo = np.logspace(1, 6, 250)
         f_glo = m.glosensor(c_glo, P)
         k_glo = 1000 * P["glosensor_ec50_uM"]
         figg = go.Figure()
-        figg.add_trace(go.Scatter(x=c_glo, y=f_glo, mode="lines", name="GloSensor-22F", line=dict(color="#c2185b", width=2.5),
+        figg.add_trace(go.Scatter(x=c_glo, y=f_glo, mode="lines", name="Typical intracellular cAMP sensor", line=dict(color="#c2185b", width=2.5),
                                   hovertemplate="cAMP %{x:,.3s} nM: %{y:,.3g}-fold<extra></extra>"))
         figg.add_trace(go.Scatter(x=[k_glo], y=[float(m.glosensor(k_glo, P))], mode="markers",
                                   name=f"EC50 {fmt_conc(k_glo)}", marker=dict(color="#c2185b", size=9, symbol="diamond"),
@@ -766,14 +766,14 @@ with tab3:
                                       exponentformat="power"),
                            yaxis=dict(title="Luminescence (fold over basal)", gridcolor="#eee", rangemode="tozero"))
         with cols[len(panels) % 3].container(border=True):
-            st.markdown("<div class='sec-title'>GloSensor-22F response to cAMP</div>", unsafe_allow_html=True)
+            st.markdown("<div class='sec-title'>Typical intracellular cAMP sensor: response to cAMP</div>", unsafe_allow_html=True)
             st.plotly_chart(figg, width="stretch", key="sens_glosensor")
             st.markdown(f"<div class='note'>fold = 1 + ({P['glosensor_fold_max']:g} − 1) · c<sup>h</sup> / (c<sup>h</sup> + EC50<sup>h</sup>), "
                         f"EC50 {fmt_conc(k_glo)}, h = {P['glosensor_hill']:g} (config/assumptions.csv)</div>", unsafe_allow_html=True)
 
 @st.cache_data(show_spinner=False, max_entries=64)
 def efficacy_sweep(params, act_high, receptors_now, key, values):
-    """Apparent efficacy (GloSensor-22F signal at the high agonist concentration, % of the sensor's
+    """Apparent efficacy (typical intracellular cAMP sensor signal at the high agonist concentration, % of the sensor's
     range 1x..max-fold) for each value of one parameter, all others fixed."""
     p_ = {k_: (np.asarray(v_, dtype=float) if isinstance(v_, tuple) else v_) for k_, v_ in params}
     camp_k = m.camp_sweep(np.array([act_high]), receptors_now, key, values, p=p_)[:, 0]
@@ -782,7 +782,7 @@ def efficacy_sweep(params, act_high, receptors_now, key, values):
 
 with tab4:
     st.markdown(f"<div class='sec-sub'>At {fmt_conc(HIGH_NM)} agonist: ConfoSeq ε<sub>tot</sub> (ε<sub>1</sub>·ε<sub>2</sub>·ε<sub>3</sub>), "
-                "max GPCR activity (% of theoretical maximum) and apparent efficacy (GloSensor-22F signal, % of the sensor's "
+                "max GPCR activity (% of theoretical maximum) and apparent efficacy (typical intracellular cAMP sensor signal, % of the sensor's "
                 "full range) as each parameter is varied over the range of its slider on the cAMP cascade tab, all other "
                 "parameters at their current values (dotted line). ε<sub>tot</sub> and GPCR activity do not depend on the "
                 "cascade parameters, so they are flat.</div>", unsafe_allow_html=True)
@@ -799,7 +799,7 @@ with tab4:
                 fig.add_trace(go.Scatter(x=vals_, y=[act_hi] * len(vals_), mode="lines", name="max GPCR activity",
                                          line=dict(color="#000", width=2, dash="dash"),
                                          hovertemplate="max GPCR activity: %{y:.3g} %<extra></extra>"))
-                fig.add_trace(go.Scatter(x=vals_, y=app_s, mode="lines+markers", name="apparent Efficacy (GloSensor)",
+                fig.add_trace(go.Scatter(x=vals_, y=app_s, mode="lines+markers", name="apparent Efficacy (cAMP sensor)",
                                          line=dict(color="#c2185b", width=2.5), marker=dict(size=5),
                                          hovertemplate="apparent efficacy: %{y:.3g} %<extra></extra>"))
                 fig.add_vline(x=now_, line=dict(color="#888", dash="dot", width=1.2))
