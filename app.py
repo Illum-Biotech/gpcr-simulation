@@ -647,6 +647,33 @@ with tab3:
                 with cols[i % 3].container(border=True):
                     st.markdown(f"<div class='sec-title'>{label_}</div>", unsafe_allow_html=True)
                     st.plotly_chart(fig, width="stretch", key=f"sens_{key_}")
+        # GloSensor-22F response curve: luminescence vs cAMP, 10 nM – 100 µM (parameters: config/assumptions.csv)
+        c_glo = np.logspace(1, 5, 200)
+        f_glo = m.glosensor(c_glo, P)
+        k_glo = 1000 * P["glosensor_ec50_uM"]
+        figg = go.Figure()
+        figg.add_trace(go.Scatter(x=c_glo, y=f_glo, mode="lines", name="GloSensor-22F", line=dict(color="#c2185b", width=2.5),
+                                  hovertemplate="cAMP %{x:,.3s} nM: %{y:,.3g}-fold<extra></extra>"))
+        figg.add_trace(go.Scatter(x=[k_glo], y=[float(m.glosensor(k_glo, P))], mode="markers",
+                                  name=f"EC50 {fmt_conc(k_glo)}", marker=dict(color="#c2185b", size=9, symbol="diamond"),
+                                  hovertemplate="EC50: %{x:,.3s} nM<extra></extra>"))
+        figg.add_vline(x=EFFECT_NM, line=dict(color="#d64545", width=1.5))
+        figg.add_trace(go.Scatter(x=[None], y=[None], mode="lines", name=f"effect threshold {fmt_conc(EFFECT_NM)}",
+                                  line=dict(color="#d64545", width=1.5)))
+        figg.add_vline(x=float(camp.max()), line=dict(color=CAMP_COLORS["camp"], dash="dot", width=1.5))
+        figg.add_trace(go.Scatter(x=[None], y=[None], mode="lines", name=f"max cAMP now {fmt_conc(float(camp.max()))}",
+                                  line=dict(color=CAMP_COLORS["camp"], dash="dot", width=1.5)))
+        figg.update_layout(height=300, plot_bgcolor="white", paper_bgcolor="white", font=dict(FONT, size=12),
+                           margin=dict(l=60, r=15, t=20, b=10), showlegend=True, hovermode="x unified",
+                           legend=dict(orientation="h", x=0, y=1.12, yanchor="bottom", font=dict(size=11)),
+                           xaxis=dict(title="cAMP (nM)", type="log", range=[1, 5], dtick=1, gridcolor="#eee",
+                                      exponentformat="power"),
+                           yaxis=dict(title="Luminescence (fold over basal)", gridcolor="#eee", rangemode="tozero"))
+        with cols[len(panels) % 3].container(border=True):
+            st.markdown("<div class='sec-title'>GloSensor-22F response to cAMP</div>", unsafe_allow_html=True)
+            st.plotly_chart(figg, width="stretch", key="sens_glosensor")
+            st.markdown(f"<div class='note'>fold = 1 + ({P['glosensor_fold_max']:g} − 1) · c<sup>h</sup> / (c<sup>h</sup> + EC50<sup>h</sup>), "
+                        f"EC50 {fmt_conc(k_glo)}, h = {P['glosensor_hill']:g} (config/assumptions.csv)</div>", unsafe_allow_html=True)
 
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)
