@@ -340,7 +340,8 @@ st.markdown("<h1 class='app-title'>GPCR agonist simulation</h1>"
             "states S0–S3. Agonist in large excess over receptor; concentrations in nM.</div>",
             unsafe_allow_html=True)
 
-tab1, tab2, tab3 = st.tabs(["Overview of GPCR/Agent", "cAMP cascade", "Sensitivity"], key="main_tabs",
+tab1, tab2, tab3, tab4 = st.tabs(["Overview of GPCR/Agent", "cAMP cascade", "Sensitivity EC50", "Sensitivity efficacy"],
+                                 key="main_tabs",
                            on_change="rerun")   # lets the Sensitivity tab compute only while it is open
 left1, main1 = tab1.columns([1, 3], gap="medium")
 left2, main2 = tab2.columns([1, 3], gap="medium")
@@ -670,6 +671,28 @@ def sensitivity(params, act_curve, receptors_now, key, values):
 
 
 SENS_N = 120                                     # agonist concentrations per curve (sensitivity tab)
+
+
+def sens_panels():
+    """Panels of both sensitivity tabs: (key, label, unit, x values, current value); GPCR, Gαs, AC first."""
+    panels = [("receptors", "GPCR expression", "receptors / cell", [10 ** v for v in E_GRID[::max(1, len(E_GRID) // 16)]], receptors)]
+    top_row = ["gs_copies_per_cell", "ac_copies_per_cell"]   # first row: GPCR, Gαs, AC expression
+    for r in sorted(CS.itertuples(), key=lambda r_: (top_row.index(r_.assumption) if r_.assumption in top_row else 99)):
+        opts = CS_OPTS[r.assumption]
+        vals = list(np.linspace(opts[0], opts[-1], min(len(opts), 16)))
+        panels.append((r.assumption, r.label, r.unit, vals, P[r.assumption]))
+    return panels
+
+
+def params_cache_key():
+    k = tuple(sorted((k_, v_) for k_, v_ in P.items() if np.isscalar(v_) and not isinstance(v_, str)))
+    return k + tuple((k_, tuple(np.atleast_1d(P[k_]).tolist())) for k_ in ("pde_copies", "pde_kcat", "pde_km_nM"))
+
+
+def sens_xaxis(key_, label_, unit_):
+    return dict(title=f"{label_} ({unit_})", type="log" if key_ == "receptors" else "linear",
+                gridcolor="#eee", exponentformat="power" if key_ == "receptors" else "none",
+                tickformat="~s" if key_ != "receptors" else None, dtick=1 if key_ == "receptors" else None)
 with tab3:
     st.markdown("<div class='sec-sub'>EC50 of GPCR activation, of cAMP production and of the GloSensor-22F signal as each parameter is varied over "
                 "the range of its slider on the cAMP cascade tab, all other parameters at their current values "
@@ -680,14 +703,8 @@ with tab3:
         xs_s = np.logspace(lo, hi, SENS_N)
         act_s = m.activity(m.distribution(xs_s, apo, eff, pot), a2)
         e_act_s = m.ec50(xs_s, act_s)
-        params_key = tuple(sorted((k_, v_) for k_, v_ in P.items() if np.isscalar(v_) and not isinstance(v_, str)))
-        params_key += tuple((k_, tuple(np.atleast_1d(P[k_]).tolist())) for k_ in ("pde_copies", "pde_kcat", "pde_km_nM"))
-        panels = [("receptors", "GPCR expression", "receptors / cell", [10 ** v for v in E_GRID[::max(1, len(E_GRID) // 16)]], receptors)]
-        top_row = ["gs_copies_per_cell", "ac_copies_per_cell"]   # first row: GPCR, Gαs, AC expression
-        for r in sorted(CS.itertuples(), key=lambda r_: (top_row.index(r_.assumption) if r_.assumption in top_row else 99)):
-            opts = CS_OPTS[r.assumption]
-            vals = list(np.linspace(opts[0], opts[-1], min(len(opts), 16)))
-            panels.append((r.assumption, r.label, r.unit, vals, P[r.assumption]))
+        params_key = params_cache_key()
+        panels = sens_panels()
         cols = st.columns(3, gap="medium")
         with st.spinner("Computing EC50 sweeps …"):
             for i, (key_, label_, unit_, vals_, now_) in enumerate(panels):
@@ -742,6 +759,47 @@ with tab3:
             st.plotly_chart(figg, width="stretch", key="sens_glosensor")
             st.markdown(f"<div class='note'>fold = 1 + ({P['glosensor_fold_max']:g} − 1) · c<sup>h</sup> / (c<sup>h</sup> + EC50<sup>h</sup>), "
                         f"EC50 {fmt_conc(k_glo)}, h = {P['glosensor_hill']:g} (config/assumptions.csv)</div>", unsafe_allow_html=True)
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def efficacy_sweep(params, act_high, receptors_now, key, values):
+    """Apparent efficacy (GloSensor-22F signal at the high agonist concentration, % of the sensor's
+    range 1x..max-fold) for each value of one parameter, all others fixed."""
+    p_ = {k_: (np.asarray(v_, dtype=float) if isinstance(v_, tuple) else v_) for k_, v_ in params}
+    camp_k = m.camp_sweep(np.array([act_high]), receptors_now, key, values, p=p_)[:, 0]
+    return list(100 * (m.glosensor(camp_k, p_) - 1) / (p_["glosensor_fold_max"] - 1))
+
+
+with tab4:
+    st.markdown(f"<div class='sec-sub'>At {fmt_conc(HIGH_NM)} agonist: ConfoSeq ε<sub>tot</sub> (ε<sub>1</sub>·ε<sub>2</sub>·ε<sub>3</sub>), "
+                "max GPCR activity (% of theoretical maximum) and apparent efficacy (GloSensor-22F signal, % of the sensor's "
+                "full range) as each parameter is varied over the range of its slider on the cAMP cascade tab, all other "
+                "parameters at their current values (dotted line). ε<sub>tot</sub> and GPCR activity do not depend on the "
+                "cascade parameters, so they are flat.</div>", unsafe_allow_html=True)
+    if tab4.open:
+        params_key = params_cache_key()
+        cols = st.columns(3, gap="medium")
+        with st.spinner("Computing efficacy sweeps …"):
+            for i, (key_, label_, unit_, vals_, now_) in enumerate(sens_panels()):
+                app_s = efficacy_sweep(params_key, round(float(act_hi) / 100, 12), receptors, key_, tuple(vals_))
+                fig = go.Figure()
+                fig.add_trace(go.Scatter(x=vals_, y=[e_tot_pct] * len(vals_), mode="lines", name="ConfoSeq ε<sub>tot</sub>",
+                                         line=dict(color="#555", width=2, dash="dot"),
+                                         hovertemplate="ε_tot: %{y:.3g} %<extra></extra>"))
+                fig.add_trace(go.Scatter(x=vals_, y=[act_hi] * len(vals_), mode="lines", name="max GPCR activity",
+                                         line=dict(color="#000", width=2, dash="dash"),
+                                         hovertemplate="max GPCR activity: %{y:.3g} %<extra></extra>"))
+                fig.add_trace(go.Scatter(x=vals_, y=app_s, mode="lines+markers", name="apparent Efficacy (GloSensor)",
+                                         line=dict(color="#c2185b", width=2.5), marker=dict(size=5),
+                                         hovertemplate="apparent efficacy: %{y:.3g} %<extra></extra>"))
+                fig.add_vline(x=now_, line=dict(color="#888", dash="dot", width=1.2))
+                fig.update_layout(height=300, plot_bgcolor="white", paper_bgcolor="white", font=dict(FONT, size=12),
+                                  margin=dict(l=60, r=15, t=20, b=10), showlegend=True, hovermode="x unified",
+                                  legend=dict(orientation="h", x=0, y=1.12, yanchor="bottom", font=dict(size=11)),
+                                  xaxis=sens_xaxis(key_, label_, unit_),
+                                  yaxis=dict(title="% (at high agonist)", range=[0, 105], gridcolor="#eee"))
+                with cols[i % 3].container(border=True):
+                    st.markdown(f"<div class='sec-title'>{label_}</div>", unsafe_allow_html=True)
+                    st.plotly_chart(fig, width="stretch", key=f"senseff_{key_}")
 
 with st.expander("Data table"):
     xs = np.logspace(lo, hi, 41)
