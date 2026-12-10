@@ -1,4 +1,5 @@
 import base64
+import re
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -42,6 +43,9 @@ def snap_g(grid, v):
 
 
 E_GRID = log_grid(m.CAMP["expression_min"], m.CAMP["expression_max"])
+# GloSensor-22F EC50 slider: log grid in µM (range from settings.csv, default 0.1 – 100 µM)
+GLO_GRID = sorted(set(log_grid(m.CAMP.get("glosensor_ec50_min_uM", 0.1), m.CAMP.get("glosensor_ec50_max_uM", 100),
+                               step=0.05) + [round(float(np.log10(m.CAMP["glosensor_ec50_uM"])), 4)]))   # preset exactly on the grid
 
 
 def snap_c(v):
@@ -129,10 +133,33 @@ if ss.get("config_sig") != CONFIG_SIG:
         ss.expr = np.log10(start)
     ss.expr = snap_g(E_GRID, min(max(ss.expr, E_GRID[0]), E_GRID[-1]))
 ss.expr_t1 = ss.expr   # GPCR expression slider on tab 1 mirrors the one on the cAMP tab (key "expr")
+# GloSensor EC50 (log10 µM): start value from assumptions.csv, re-applied when that value changes
+_glo_start = snap_g(GLO_GRID, np.log10(m.CAMP["glosensor_ec50_uM"]))
+if ss.get("glo_sig") != _glo_start or ss.get("glo") not in GLO_GRID:
+    ss.glo_sig = _glo_start
+    ss.glo = _glo_start
+ss.glo_t1 = ss.glo     # tab 1 copy of the GloSensor EC50 slider (key "glo" on the cAMP tab)
 
 
 def _expr_from_t1():
     ss.expr = ss.expr_t1
+
+
+def _glo_from_t1():
+    ss.glo = ss.glo_t1
+
+
+def fmt_glo(v):
+    return fmt_conc(1000 * 10 ** v)
+
+
+def _preset_tab1():
+    """Preset button on tab 1: sliders back to the values of the selected GPCR and ligand, and
+    GPCR expression and GloSensor EC50 back to their config start values. Drop-down choices stay."""
+    load_apo()
+    load_agent()
+    ss.expr = snap_g(E_GRID, min(max(np.log10(m.CAMP["expression_start"]), E_GRID[0]), E_GRID[-1]))
+    ss.glo = ss.glo_sig
 
 # cAMP-cascade sliders: ranges from config/camp_sliders.csv, start values from config/assumptions.csv.
 # A start value is (re)applied on first visit and whenever the CSV value or the slider range changes.
@@ -185,6 +212,9 @@ def fmt_count(v):
 
 def gpcr_agent_controls():
     """GPCR and Agent controls (left column of the Overview tab)."""
+    st.button("Preset", key="preset_t1", on_click=_preset_tab1,
+              help="Put the sliders on this tab back to the values of the selected GPCR and ligand "
+                   "(GPCR expression and GloSensor EC50 to their start values); the drop-down choices stay")
     st.markdown("<div class='box-title'>1 · GPCR</div>", unsafe_allow_html=True)
     row("GPCR").selectbox("GPCR", list(m.APO_PRESETS), key="apo_preset", on_change=load_apo,
                           label_visibility="collapsed")
@@ -206,13 +236,20 @@ def gpcr_agent_controls():
     row("GPCR expression", "receptors / cell").select_slider(
         "GPCR expression (tab 1)", options=E_GRID, key="expr_t1", format_func=fmt_count,
         on_change=_expr_from_t1, label_visibility="collapsed")
+    row("GloSensor EC50", "cAMP, GloSensor-22F").select_slider(
+        "GloSensor EC50 (tab 1)", options=GLO_GRID, key="glo_t1", format_func=fmt_glo,
+        on_change=_glo_from_t1, label_visibility="collapsed")
 
     st.markdown("<div class='box-title'>2 · Agent</div>", unsafe_allow_html=True)
     row("Ligand").selectbox("Ligand", list(m.AGENT_PRESETS), key="agent_preset", on_change=load_agent,
                             label_visibility="collapsed")
     for i in (1, 2, 3):
-        row(f"Efficacy {i}", f"(S{i-1} ⇌ S{i})").slider(f"Efficacy {i}", 0.0, 100.0, step=1.0, key=f"e{i}",
-                                                        format="%.0f %%", label_visibility="collapsed")
+        row(f"ε<sub>{i}</sub>", f"(S{i-1} ⇌ S{i})").slider(f"ε{i}", 0.0, 100.0, step=1.0, key=f"e{i}",
+                                                           format="%.0f %%", label_visibility="collapsed")
+    e_tot = ss.e1 * ss.e2 * ss.e3 / 1e4
+    st.markdown(f"<div class='apo-box' title='ε1 · ε2 · ε3: share of receptors in S3 at saturating agonist'>"
+                f"<span>ε<sub>tot</sub> = ε<sub>1</sub>·ε<sub>2</sub>·ε<sub>3</sub></span>"
+                f"<span class='apo-val'>{e_tot:.3g} %</span></div>", unsafe_allow_html=True)
     for i in (1, 2, 3):
         k = f"p{i}"
         row(f"Potency {i}", f"(S{i-1} ⇌ S{i})").select_slider(
@@ -228,10 +265,13 @@ def camp_controls():
         for k in CS_OPTS:
             ss["cp_" + k] = ss["cs_sig_" + k][0]       # start value from config/assumptions.csv
         ss.expr = snap_g(E_GRID, min(max(np.log10(m.CAMP["expression_start"]), E_GRID[0]), E_GRID[-1]))
+        ss.glo = ss.glo_sig
 
     st.button("Reset", key="reset_params", on_click=_reset_params, help="Put all cascade sliders back to their preset values")
     row("GPCR expression", "receptors / cell").select_slider(
         "GPCR expression", options=E_GRID, key="expr", format_func=fmt_count, label_visibility="collapsed")
+    row("GloSensor EC50", "cAMP, GloSensor-22F").select_slider(
+        "GloSensor EC50", options=GLO_GRID, key="glo", format_func=fmt_glo, label_visibility="collapsed")
     for r in CS.itertuples():
         row(r.label, r.unit).select_slider(r.label, options=CS_OPTS[r.assumption], key="cp_" + r.assumption,
                                            format_func=fmt_param, label_visibility="collapsed")
@@ -253,6 +293,7 @@ act = 100 * m.activity(f, a2)                  # actual efficacy, % of theoretic
 receptors = 10 ** ss.expr
 P = dict(m.CAMP)                                # cascade parameters for this run: CSV values + sliders
 P.update({k: float(ss["cp_" + k]) for k in CS_OPTS})
+P["glosensor_ec50_uM"] = float(10 ** ss.glo)     # GloSensor EC50 slider (tabs 1 and 2)
 P["g_active_per_receptor"] = P["g_activation_rate_per_s"] * P["g_active_lifetime_s"]
 INC = P["incubation_time_min"]
 g_act, ac_cplx, camp, camp_steady = m.camp_cascade(act / 100, receptors, p=P)
@@ -310,10 +351,19 @@ with left2.container(key="ctl_camp"):
     st.markdown(f"<div class='note'>Agonist concentration ({fmt_conc(c_sel)}) is set on the Overview tab.</div>",
                 unsafe_allow_html=True)
 
-with main1.container(border=True):
-    st.select_slider("Agonist concentration", options=C_GRID, key="conc", format_func=fmt_nM)
-    col1, col2 = st.columns([5, 3], gap="large")
+HIGH_NM = float(m.CAMP.get("high_agonist_nM", 1e4))   # "high" agonist concentration for the maxima (10 µM)
+_f_hi = m.distribution(HIGH_NM, apo, eff, pot)[0]
+act_hi = 100 * m.activity(_f_hi, a2)                   # max GPCR activity, % of theoretical maximum
+_camp_hi = float(m.camp_cascade([act_hi / 100], receptors, p=P)[2][0])
+glo_hi = float(m.glosensor(_camp_hi, P))
+app_eff = 100 * (glo_hi - 1) / (P["glosensor_fold_max"] - 1)   # apparent efficacy, % of the sensor's range
+e_tot_pct = 100 * float(np.prod(eff))
+
+top_l, top_r = main1.columns([8, 3], gap="small")
+with top_l.container(border=True):
+    col1, col1b = st.columns([5, 3], gap="large")
     with col1:
+        st.select_slider("Agonist concentration", options=C_GRID, key="conc", format_func=fmt_nM)
         st.markdown(f"<div class='sec-title'>State distribution at {fmt_nM(ss.conc)}</div>"
                     "<div class='sec-sub'>Grey: APO (no agonist) · coloured: with agonist</div>",
                     unsafe_allow_html=True)
@@ -329,22 +379,39 @@ with main1.container(border=True):
                           margin=dict(l=10, r=10, t=10, b=10),
                           yaxis=dict(title="% of receptors", range=[0, 105], gridcolor="#eee", zeroline=False))
         st.plotly_chart(bar, width="stretch")
-    with col2:
-        e_act = m.ec50(x, act)
-        e_prod = m.ec50(x, camp)                  # cAMP produced (concentration after incubation)
-        html = card("Total response, GPCR activation", f"{act_sel:.1f} %", sub="% of theoretical maximum",
-                    delta=f"{act_sel - apo_act:+.1f} vs APO")
-        html += card("EC50, GPCR activation", f"{e_act:.3g} nM" if e_act else "–",
-                     sub=None if e_act else "none or biphasic")
-        html += card("EC50, cAMP production", f"{e_prod:.3g} nM" if e_prod else "–",
-                     sub="of the cAMP concentration curve" if e_prod else "flat or biphasic")
-        e_glo = m.ec50(x, glo)
-        html += card("EC50, GloSensor-22F (apparent)", f"{e_glo:.3g} nM" if e_glo else "–",
-                     sub=(f"signal {glo_sel:,.3g}-fold over basal here, max {float(glo.max()):,.3g}-fold"
-                          if e_glo else "flat or biphasic"))
-        html += card("cAMP concentration", fmt_conc(camp_sel, 3),
-                     sub=f"after {INC:g} min, steady state" if steady_sel else f"⚠ after {INC:g} min, no steady state")
-        st.markdown(html, unsafe_allow_html=True)
+    with col1b:
+        st.markdown(f"<div class='sec-title'>Efficacy at {fmt_conc(HIGH_NM)} agonist</div>"
+                    "<div class='sec-sub'>ε<sub>tot</sub> = ε<sub>1</sub>·ε<sub>2</sub>·ε<sub>3</sub>; "
+                    "GPCR activity, % of theoretical maximum; apparent efficacy = GloSensor-22F signal, "
+                    "% of the sensor's full range</div>", unsafe_allow_html=True)
+        eb = go.Figure(go.Bar(
+            x=["ConfoSeq<br>ε<sub>tot</sub>", "max GPCR<br>activity", "apparent<br>Efficacy"],
+            y=[e_tot_pct, act_hi, app_eff], marker_color=["#555555", "#000000", "#c2185b"],
+            marker_line=dict(color="white", width=2), text=[f"{v:.3g} %" for v in (e_tot_pct, act_hi, app_eff)],
+            textposition="outside", cliponaxis=False,
+            customdata=[f"ε1·ε2·ε3", f"at {fmt_conc(HIGH_NM)} agonist",
+                        f"{glo_hi:,.3g}-fold over basal, cAMP {fmt_conc(_camp_hi)}"],
+            hovertemplate="%{y:.3g} % (%{customdata})<extra></extra>"))
+        eb.update_layout(height=300, bargap=0.35, plot_bgcolor="white", paper_bgcolor="white", font=FONT,
+                         showlegend=False, margin=dict(l=10, r=10, t=10, b=10),
+                         yaxis=dict(title="%", range=[0, 112], gridcolor="#eee", zeroline=False))
+        st.plotly_chart(eb, width="stretch")
+with top_r.container(border=True):
+    e_act = m.ec50(x, act)
+    e_prod = m.ec50(x, camp)                  # cAMP produced (concentration after incubation)
+    html = card("Total response, GPCR activation", f"{act_sel:.1f} %", sub="% of theoretical maximum",
+                delta=f"{act_sel - apo_act:+.1f} vs APO")
+    html += card("EC50, GPCR activation", f"{e_act:.3g} nM" if e_act else "–",
+                 sub=None if e_act else "none or biphasic")
+    html += card("EC50, cAMP production", f"{e_prod:.3g} nM" if e_prod else "–",
+                 sub="of the cAMP concentration curve" if e_prod else "flat or biphasic")
+    e_glo = m.ec50(x, glo)
+    html += card("EC50, GloSensor-22F (apparent)", f"{e_glo:.3g} nM" if e_glo else "–",
+                 sub=(f"signal {glo_sel:,.3g}-fold over basal here, max {float(glo.max()):,.3g}-fold"
+                      if e_glo else "flat or biphasic"))
+    html += card("cAMP concentration", fmt_conc(camp_sel, 3),
+                 sub=f"after {INC:g} min, steady state" if steady_sel else f"⚠ after {INC:g} min, no steady state")
+    st.markdown(html, unsafe_allow_html=True)
 
 # Two stacked charts with identical x-axes. Fixed margins keep the plot areas aligned.
 MARGIN = dict(l=80, r=90, t=20, b=10)   # r leaves room for the right-hand axis of the combined cascade chart
@@ -516,7 +583,8 @@ def cascade_svg():
         out.append(f"<text x='{x + w / 2}' y='{y + 23}' text-anchor='middle' font-size='16' font-weight='700' fill='white'>{esc(title)}</text>")
         ty = y + 56
         for line in params:
-            out.append(f"<text x='{x + 12}' y='{ty}' font-size='13' fill='#555'>{esc(line)}</text>"); ty += 19
+            txt = re.sub(r"ε_(\w+)", r"ε<tspan baseline-shift='sub' font-size='10'>\1</tspan>", esc(line))   # ε subscripts
+            out.append(f"<text x='{x + 12}' y='{ty}' font-size='13' fill='#555'>{txt}</text>"); ty += 19
         ty = y + h - 14 - 19 * (len(now) - 1)
         for line in now:
             out.append(f"<text x='{x + 12}' y='{ty}' font-size='14' font-weight='700' fill='{col}'>{esc(line)}</text>"); ty += 19
@@ -535,8 +603,8 @@ def cascade_svg():
     box(xs[0], Y, bw, BH, "#333", "Receptor", [
         f"{receptors:,.0f} per cell", f"Intrinsic efficacy (APO): {apo_act:.3g} %",
         f"Agonist: {agent_name}"] +
-        [f"Potency {i}: {fmt_conc(pot[i - 1])} · Efficacy {i}: {100 * eff[i - 1]:.0f} %" for i in (1, 2, 3)] +
-        [f"Total efficacy (E1·E2·E3): {100 * float(np.prod(eff)):.3g} %",
+        [f"Potency {i}: {fmt_conc(pot[i - 1])} · ε_{i}: {100 * eff[i - 1]:.0f} %" for i in (1, 2, 3)] +
+        [f"ε_tot (ε_1·ε_2·ε_3): {100 * float(np.prod(eff)):.3g} %",
          f"Agonist concentration: {fmt_conc(c_sel)}"],
         [f"activity {act_sel:.1f} %", f"= {rstar:,.0f} active / cell"])
     box(xs[1], Y, bw, BH, CAMP_COLORS["g"], "Gαs", [

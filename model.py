@@ -73,7 +73,8 @@ def load_config():
     POTENCY_MIN, POTENCY_MAX = st_["potency_min_nM"], st_["potency_max_nM"]
     ENZYME_SATURATION = st_.get("enzyme_saturation_pct", 5.0)
     ranges = dict(expression_min=1e3, expression_max=1e6, camp_range_min_nM=100, camp_range_max_nM=1e5,
-                  camp_range_width_decades=2, expression_start=1e5, camp_range_start_nM=100)
+                  camp_range_width_decades=2, expression_start=1e5, camp_range_start_nM=100,
+                  high_agonist_nM=1e4, glosensor_ec50_min_uM=0.1, glosensor_ec50_max_uM=100)
     CAMP = {k: float(st_.get(k, v)) for k, v in ranges.items()}
     as_ = pd.read_csv(CONFIG / "assumptions.csv").set_index("assumption")["value"].astype(float)
     assumptions = dict(g_activation_rate_per_s=5, g_active_lifetime_s=10, gs_copies_per_cell=350000,

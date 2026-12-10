@@ -6,3 +6,6 @@ potency_max_nM,1000,Highest value of the potency sliders (nM)
 expression_min,100,Lowest GPCR expression level on the slider (receptors per cell)
 expression_max,1000000,Highest GPCR expression level on the slider (receptors per cell)
 expression_start,10000,GPCR expression when the app opens (receptors per cell)
+high_agonist_nM,10000,"High agonist concentration for the bars max GPCR activity and apparent Efficacy (nM)"
+glosensor_ec50_min_uM,0.1,Lowest value of the GloSensor EC50 slider (µM)
+glosensor_ec50_max_uM,100,Highest value of the GloSensor EC50 slider (µM)
